@@ -8,13 +8,19 @@ import FoundationModels
 
 /// Untrusted name clues with no structured portion, nutrition or dose fields.
 enum PhotoAIStatus: Hashable, Sendable {
+    enum InspectionSource: Hashable, Sendable { case appleIntelligence, mealMirror }
     case notRun
-    case unavailable(PhotoAIUnavailableReason)
-    case inspected(names: [String], photoCount: Int)
+    case unavailable(PhotoAIUnavailableReason, source: InspectionSource = .appleIntelligence)
+    case inspected(names: [String], photoCount: Int, source: InspectionSource = .appleIntelligence)
 
     var names: [String] {
-        if case let .inspected(names, _) = self { return names }
+        if case let .inspected(names, _, _) = self { return names }
         return []
+    }
+
+    var inspectionSource: InspectionSource? {
+        if case let .inspected(_, _, source) = self { return source }
+        return nil
     }
 
     var usedLocalModel: Bool {

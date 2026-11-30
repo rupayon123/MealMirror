@@ -4,12 +4,12 @@ import UIKit
 enum CarbInTheme {
     // Pixel Kitchen keeps playful display lettering on Latin scripts and lets
     // iOS shape the other supported scripts with their native system fonts.
-    static let canvas = adaptive(light: rgb(0xFFF6D8), dark: rgb(0x211B27))
-    static let loadingCanvas = adaptive(light: rgb(0xEC5C55), dark: rgb(0x663C51))
-    static let surface = adaptive(light: rgb(0xFFFCF1), dark: rgb(0x332B39))
-    static let ticket = adaptive(light: rgb(0xFFF2BB), dark: rgb(0x352D3B))
-    static let inset = adaptive(light: rgb(0xFFE9A5), dark: rgb(0x443545))
-    static let ink = adaptive(light: rgb(0x32202C), dark: rgb(0xFFF1DB))
+    static let canvas = adaptive(light: rgb(0xEAF3FF), dark: rgb(0x111C32))
+    static let loadingCanvas = adaptive(light: rgb(0xEAF3FF), dark: rgb(0x111C32))
+    static let surface = adaptive(light: rgb(0xFFFEFB), dark: rgb(0x20304E))
+    static let ticket = adaptive(light: rgb(0xDCEBFF), dark: rgb(0x203453))
+    static let inset = adaptive(light: rgb(0xDCEAFF), dark: rgb(0x1D3658))
+    static let ink = adaptive(light: rgb(0x172746), dark: rgb(0xF4F7FF))
     @MainActor static func navigationInk(for scheme: ColorScheme) -> Color {
         // A dismissed sheet can leave the toolbar's SwiftUI color-scheme
         // environment out of sync with the window for a scrolled screen.
@@ -23,20 +23,21 @@ enum CarbInTheme {
         case .light: false
         default: scheme == .dark
         }
-        let value = isDark ? rgb(0xFFF1DB) : rgb(0x32202C)
+        let value = isDark ? rgb(0xF4F7FF) : rgb(0x172746)
         return Color(red: value.0, green: value.1, blue: value.2)
     }
-    static let mutedInk = adaptive(light: rgb(0x6A4C50), dark: rgb(0xDBC9D1))
-    static let basil = adaptive(light: rgb(0x17663C), dark: rgb(0xB9E8B0))
-    static let basilAction = adaptive(light: rgb(0x237B49), dark: rgb(0x2A7A4E))
-    static let basilSoft = adaptive(light: rgb(0xD9F4D6), dark: rgb(0x2A4A3B))
-    static let tomato = adaptive(light: rgb(0xBA303D), dark: rgb(0xFFADB0))
-    static let tomatoAction = adaptive(light: rgb(0xCD3D48), dark: rgb(0xC04B58))
-    static let tomatoSoft = adaptive(light: rgb(0xFFEBDF), dark: rgb(0x493037))
-    static let butter = adaptive(light: rgb(0xFFCA4C), dark: rgb(0xF4C35C))
-    static let navy = adaptive(light: rgb(0x1C617D), dark: rgb(0x9BD3EC))
-    static let line = adaptive(light: rgb(0x4B2A35), dark: rgb(0xB69BAD))
-    static let actionInk = Color(red: 1, green: 0.973, blue: 0.914)
+    static let mutedInk = adaptive(light: rgb(0x526786), dark: rgb(0xBDCDE5))
+    static let basil = adaptive(light: rgb(0x28775A), dark: rgb(0x9AD9B0))
+    static let basilAction = adaptive(light: rgb(0x28775A), dark: rgb(0x2F7659))
+    static let basilSoft = adaptive(light: rgb(0xE5F5E9), dark: rgb(0x173D3D))
+    static let tomato = adaptive(light: rgb(0xA82F4D), dark: rgb(0xFF9BAA))
+    static let tomatoAction = adaptive(light: rgb(0xBD3655), dark: rgb(0xAD3E59))
+    static let tomatoSoft = adaptive(light: rgb(0xFFE7E8), dark: rgb(0x4B2B43))
+    static let butter = adaptive(light: rgb(0xFFD56F), dark: rgb(0xEBC86B))
+    static let navy = adaptive(light: rgb(0x245472), dark: rgb(0x92D9E6))
+    static let line = adaptive(light: rgb(0x728FB5), dark: rgb(0x7799C7))
+    static let actionShadow = adaptive(light: rgb(0x20304E), dark: rgb(0x080F20))
+    static let actionInk = Color(red: 1, green: 1, blue: 1)
 
     @MainActor static var selectedLanguage: AppLanguage = .english
 
@@ -98,10 +99,10 @@ enum CarbInTheme {
 
 // The same three-step silhouette at four visible sizes across the journey.
 enum PixelSurfaceTier {
-    static let panel: CGFloat = 30
-    static let card: CGFloat = 24
-    static let field: CGFloat = 18
-    static let chip: CGFloat = 15
+    static let panel: CGFloat = 12
+    static let card: CGFloat = 10
+    static let field: CGFloat = 8
+    static let chip: CGFloat = 6
 }
 
 // A continuous stepped outline shared by cards, controls and photo frames.
@@ -151,44 +152,37 @@ struct PixelRoundedRectangle: InsettableShape {
     }
 }
 
+// Keep reading surfaces quiet. Pixel identity comes from the original icons,
+// stepped edges and purposeful accents, rather than a full-screen dot texture.
 struct CountertopBackdrop: View {
     var body: some View {
-        Canvas { context, size in
-            let spacing: CGFloat = 22
-            for x in stride(from: CGFloat(11), through: size.width, by: spacing) {
-                for y in stride(from: CGFloat(11), through: size.height, by: spacing) {
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: x - 1.1, y: y - 1.1, width: 2.2, height: 2.2)),
-                        with: .color(CarbInTheme.butter.opacity(0.35))
-                    )
-                }
-            }
-        }
-        .background(CarbInTheme.canvas)
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        CarbInTheme.canvas
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
 struct CheckerboardSurface: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        Canvas { context, size in
-            let tile: CGFloat = 23
-            for column in 0...Int(ceil(size.width / tile)) {
-                for row in 0...Int(ceil(size.height / tile)) where (column + row).isMultiple(of: 2) {
-                    context.fill(
-                        Path(CGRect(x: CGFloat(column) * tile, y: CGFloat(row) * tile, width: tile, height: tile)),
-                        with: .color(CarbInTheme.butter.opacity(colorScheme == .dark ? 0.06 : 0.22))
-                    )
+        CarbInTheme.ticket
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+struct RainbowPhotoFrame: ViewModifier {
+    var isActive = true
+    func body(content: Content) -> some View {
+        content
+            .clipShape(PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card))
+            .padding(isActive ? 4 : 0)
+            .background(CarbInTheme.surface)
+            .overlay {
+                if isActive {
+                    PixelCornerFrame(color: CarbInTheme.navy, inset: 0, arm: 13, thickness: 3)
                 }
             }
-        }
-        .background(CarbInTheme.ticket)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -197,7 +191,7 @@ struct PrimaryActionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(CarbInTheme.display(.headline, size: 17))
+            .font(CarbInTheme.reading(.headline, size: 17, weight: .bold))
             .foregroundStyle(isEnabled ? CarbInTheme.actionInk : CarbInTheme.mutedInk)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 12)
@@ -207,13 +201,13 @@ struct PrimaryActionStyle: ButtonStyle {
             .background {
                 PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card)
                     .fill(isEnabled ? CarbInTheme.tomatoAction : CarbInTheme.inset)
-                    .shadow(color: CarbInTheme.ink.opacity(isEnabled ? 0.35 : 0.16), radius: 0, x: 0, y: configuration.isPressed ? 1 : 4)
+                    .shadow(color: CarbInTheme.actionShadow.opacity(isEnabled ? 0.30 : 0.15), radius: 0, x: 0, y: configuration.isPressed ? 0 : 2)
             }
             .overlay {
                 PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card)
-                    .strokeBorder(CarbInTheme.line, lineWidth: 3)
+                    .strokeBorder(CarbInTheme.line, lineWidth: 2)
             }
-            .offset(y: configuration.isPressed ? 3 : 0)
+            .offset(y: configuration.isPressed ? 2 : 0)
             .opacity(configuration.isPressed ? 0.92 : 1)
     }
 }
@@ -221,7 +215,7 @@ struct PrimaryActionStyle: ButtonStyle {
 struct SecondaryActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(CarbInTheme.display(.headline, size: 17))
+            .font(CarbInTheme.reading(.headline, size: 17, weight: .bold))
             .foregroundStyle(CarbInTheme.ink)
             .frame(maxWidth: .infinity)
             .frame(minHeight: 52)
@@ -229,11 +223,10 @@ struct SecondaryActionStyle: ButtonStyle {
             .background {
                 PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card)
                     .fill(CarbInTheme.surface)
-                    .shadow(color: CarbInTheme.ink.opacity(0.22), radius: 0, x: 0, y: configuration.isPressed ? 1 : 3)
             }
             .overlay {
                 PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card)
-                    .strokeBorder(CarbInTheme.line, lineWidth: 3)
+                    .strokeBorder(CarbInTheme.line, lineWidth: 2)
             }
             .offset(y: configuration.isPressed ? 2 : 0)
             .opacity(configuration.isPressed ? 0.74 : 1)
@@ -241,23 +234,17 @@ struct SecondaryActionStyle: ButtonStyle {
 }
 
 struct CompactActionStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(CarbInTheme.reading(.subheadline, size: 15, weight: .semibold))
-            .foregroundStyle(CarbInTheme.ink)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 46)
-            .padding(.horizontal, 12)
-            .background {
-                PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card)
-                    .fill(CarbInTheme.ticket)
-                    .shadow(color: CarbInTheme.ink.opacity(0.16), radius: 0, x: 0, y: configuration.isPressed ? 0 : 2)
-            }
-            .overlay {
-                PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card)
-                    .strokeBorder(CarbInTheme.line.opacity(0.90), lineWidth: 1.5)
-            }
-            .opacity(configuration.isPressed ? 0.70 : 1)
+            .font(CarbInTheme.reading(.subheadline, size: 15, weight: .bold))
+            .foregroundStyle(isEnabled ? CarbInTheme.navy : CarbInTheme.mutedInk)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(configuration.isPressed ? CarbInTheme.inset : Color.clear)
+            .contentShape(Rectangle())
     }
 }
 
@@ -332,12 +319,13 @@ struct PixelPhotoChoiceLabel: View {
             PixelKitchenIcon(kind: kind)
                 .frame(width: 32, height: 32)
             Text(title)
-                .font(CarbInTheme.display(.subheadline, size: 16))
+                .font(CarbInTheme.reading(.body, size: 17, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(CarbInTheme.ink)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: 56)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 18)
         .contentShape(Rectangle())
     }
 }
@@ -537,6 +525,7 @@ private struct PixelFoodGlyph: View {
 
 struct FoodOrbitRing: View {
     var diameter: CGFloat = 286
+    var secondsPerTurn: Double = 14
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isRotating = false
 
@@ -565,7 +554,7 @@ struct FoodOrbitRing: View {
             }
             .frame(width: diameter, height: diameter)
             .rotationEffect(.degrees(isRotating && !reduceMotion ? 360 : 0))
-            .animation(reduceMotion ? nil : .linear(duration: 14).repeatForever(autoreverses: false), value: isRotating)
+            .animation(reduceMotion ? nil : .linear(duration: secondsPerTurn).repeatForever(autoreverses: false), value: isRotating)
         }
         .frame(width: diameter, height: diameter)
         .onAppear { isRotating = !reduceMotion }
@@ -576,9 +565,10 @@ struct FoodOrbitRing: View {
 
 struct KitchenLoadingArtwork: View {
     let diameter: CGFloat
+    var secondsPerTurn: Double = 14
 
     var body: some View {
-        FoodOrbitRing(diameter: diameter)
+        FoodOrbitRing(diameter: diameter, secondsPerTurn: secondsPerTurn)
             .frame(width: diameter, height: diameter)
             .accessibilityHidden(true)
     }
@@ -637,21 +627,27 @@ struct StepRail: View {
     let current: Int
     @EnvironmentObject private var localization: LocalizationStore
 
+    private let icons: [PixelKitchenIconKind] = [.camera, .details, .review]
+
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(1...3, id: \.self) { step in
-                Rectangle()
-                    .fill(step < current ? CarbInTheme.basilAction :
-                          (step == current ? CarbInTheme.tomatoAction : CarbInTheme.inset))
-                    .frame(maxWidth: .infinity, minHeight: 7, maxHeight: 7)
-                    .overlay { Rectangle().stroke(CarbInTheme.line.opacity(0.6), lineWidth: 1) }
+        HStack(spacing: 8) {
+            ForEach(icons.indices, id: \.self) { index in
+                let step = index + 1
+                HStack(spacing: 4) {
+                    PixelKitchenIcon(kind: step < current ? .check : icons[index])
+                        .frame(width: 24, height: 24)
+                    Rectangle()
+                        .fill(step <= current ? CarbInTheme.basil : CarbInTheme.line)
+                        .frame(height: step == current ? 4 : 2)
+                }
+                .accessibilityHidden(true)
             }
             Text(verbatim: "\(current)/3")
-                .font(CarbInTheme.brand(.caption1, size: 13))
+                .font(CarbInTheme.reading(.caption1, size: 14, weight: .bold))
                 .foregroundStyle(CarbInTheme.ink)
                 .fixedSize()
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(localization.text(["STEP 1 OF 3", "STEP 2 OF 3", "STEP 3 OF 3"][max(0, min(current - 1, 2))]))
     }
 }
@@ -663,11 +659,8 @@ struct SafetyRail: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Rectangle()
-                .fill(CarbInTheme.tomato)
-                .frame(width: 5)
             Image(systemName: symbol)
-                .foregroundStyle(CarbInTheme.tomato)
+                .foregroundStyle(CarbInTheme.mutedInk)
                 .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
@@ -681,12 +674,10 @@ struct SafetyRail: View {
             }
         }
         .padding(.vertical, 12)
-        .padding(.trailing, 12)
-        .background(CarbInTheme.ticket, in: PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card))
-        .clipShape(PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card))
-        .overlay {
-            PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.card)
-                .strokeBorder(CarbInTheme.ink.opacity(0.78), lineWidth: 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) {
+            Rectangle().fill(CarbInTheme.line.opacity(0.55)).frame(height: 1)
+                .allowsHitTesting(false)
         }
     }
 }
@@ -718,39 +709,32 @@ private struct KitchenNavigationTitle: ViewModifier {
 }
 
 extension View {
+    func rainbowPhotoFrame(isActive: Bool = true) -> some View {
+        modifier(RainbowPhotoFrame(isActive: isActive))
+    }
+
     func kitchenNavigationTitle(_ title: LocalizedStringKey) -> some View {
         modifier(KitchenNavigationTitle(title: title))
     }
 
+    // Content panels sit quietly behind the task. Strong stepped outlines and
+    // pressed shadows are reserved for actual actions and the photo chooser.
     func workbenchSurface(inset: CGFloat = 18, fill: Color = CarbInTheme.surface) -> some View {
         self.padding(inset)
-            .background {
-                PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.panel)
-                    .fill(fill)
-                    .shadow(color: CarbInTheme.line.opacity(0.48), radius: 0, x: 4, y: 5)
-            }
+            .background(fill, in: PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.panel))
             .overlay {
                 PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.panel)
-                    .strokeBorder(CarbInTheme.line, lineWidth: 3)
+                    .strokeBorder(CarbInTheme.line.opacity(0.30), lineWidth: 1.5)
             }
     }
 
     func mealTicket(inset: CGFloat = 18) -> some View {
-        self.padding(inset)
-            .background {
-                PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.panel)
-                    .fill(CarbInTheme.surface)
-                    .shadow(color: CarbInTheme.line.opacity(0.48), radius: 0, x: 4, y: 5)
-            }
-            .overlay {
-                PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.panel)
-                    .strokeBorder(CarbInTheme.line, lineWidth: 3)
-            }
+        self.workbenchSurface(inset: inset)
     }
 
     func insetControlGroup(inset: CGFloat = 14) -> some View {
         self.padding(inset)
-            .background(CarbInTheme.butter.opacity(0.20), in: PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.field))
+            .background(CarbInTheme.ticket, in: PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.field))
             .overlay {
                 PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.field)
                     .strokeBorder(CarbInTheme.line.opacity(0.72), lineWidth: 1.5)
@@ -761,10 +745,10 @@ extension View {
         self.padding(.horizontal, 12)
             .padding(.vertical, 12)
             .frame(minHeight: 52)
-            .background(CarbInTheme.surface, in: PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.field))
-            .overlay {
-                PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.field)
-                    .strokeBorder(CarbInTheme.line, lineWidth: 2)
+            .background(CarbInTheme.surface)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(CarbInTheme.navy).frame(height: 2)
+                    .allowsHitTesting(false)
             }
     }
 

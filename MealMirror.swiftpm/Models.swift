@@ -5,12 +5,14 @@ enum MealInputSource: String, Codable, Hashable {
     case demo
     case manual
     case personalPhoto
+    case labelOnly
 
     var title: String {
         switch self {
         case .demo: "Practice meal"
         case .manual: "Meal description"
         case .personalPhoto: "Your on-device photo"
+        case .labelOnly: "Nutrition label"
         }
     }
 }
@@ -45,6 +47,13 @@ enum LabelTextStatus: Hashable, Sendable {
     case unavailable
 }
 
+/// A tentative name only: no portion, carbohydrate range, or inclusion state.
+struct MealNameClue: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let nameTreatment: MealTextTreatment
+}
+
 struct MealAnalysis: Hashable {
     var title: String
     var description: String
@@ -57,13 +66,55 @@ struct MealAnalysis: Hashable {
     var uncertaintyNote: String
     // Generated names are separate from amount-bearing components and history.
     var photoAI: PhotoAIStatus = .notRun
+    private(set) var checkedItems: [CheckedMealItem] = []
+    var labelEvidence: LabelEvidence? = nil
+
+    init(title: String, description: String, source: MealInputSource, components: [MealComponent],
+         referenceItemPresent: Bool, visionStatus: VisionStatus, labelTextStatus: LabelTextStatus,
+         methodNote: String, uncertaintyNote: String, photoAI: PhotoAIStatus = .notRun) {
+        self.title = title; self.description = description; self.source = source; self.components = components
+        self.referenceItemPresent = referenceItemPresent; self.visionStatus = visionStatus
+        self.labelTextStatus = labelTextStatus; self.methodNote = methodNote
+        self.uncertaintyNote = uncertaintyNote; self.photoAI = photoAI
+    }
+
+    var checkedCarbohydrateTotal: Decimal? { CheckedAmountTotals.total(checkedItems) }
+
+    mutating func addCheckedItem(_ item: CheckedMealItem) throws {
+        guard !checkedItems.contains(where: { $0.id == item.id }) else { throw CheckedAmountError.duplicateItem }
+        checkedItems.append(item)
+    }
+
+    mutating func removeCheckedItem(id: UUID) {
+        checkedItems.removeAll { $0.id == id }
+    }
 
     var includedComponents: [MealComponent] {
         components.filter(\.isIncluded)
     }
 
+    /// Existing catalog/Vision matches remain names to review for real meals.
+    /// A clue must go through checked entry before it can affect a total.
+    var realMealNameClues: [MealNameClue] {
+        guard source != .demo else { return [] }
+        return components.map { MealNameClue(id: $0.id, name: $0.name, nameTreatment: $0.nameTreatment) }
+    }
+
+    /// Checked amounts are only the items reviewed so far, not proof of a full meal.
+    var checkedTotalMayBePartial: Bool {
+        source != .demo && !checkedItems.isEmpty
+    }
+
+    var componentsEligibleForNewSave: [MealComponent] {
+        source == .demo ? includedComponents : []
+    }
+
     var overallRange: CarbRange? {
-        CarbRange.total(of: includedComponents.map(\.carbohydrates))
+        if source == .demo {
+            return CheckedAmountTotals.compatibilityRange(legacy: includedComponents.map(\.carbohydrates), checked: checkedItems)
+        }
+        guard !checkedItems.isEmpty else { return nil }
+        return CheckedAmountTotals.compatibilityRange(legacy: [], checked: checkedItems)
     }
 
     var isReadyForReview: Bool {
@@ -71,8 +122,13 @@ struct MealAnalysis: Hashable {
     }
 
     var currentUncertaintyNote: String {
+        if source != .demo {
+            return checkedItems.isEmpty
+                ? "Add a carbohydrate amount from a package label or trusted source, go back and describe the meal in more detail, or choose an optional Practice meal."
+                : "Use a package label or another trusted source. This field records carbohydrates only; it never calculates insulin."
+        }
         let included = includedComponents
-        if !included.isEmpty && included.allSatisfy({ !$0.allowsPortionAdjustment }) {
+        if (!included.isEmpty || !checkedItems.isEmpty) && included.allSatisfy({ !$0.allowsPortionAdjustment }) {
             // A trusted amount added after an unknown photo should no longer
             // tell the person to add that same amount again.
             return "Use a package label or another trusted source. This field records carbohydrates only; it never calculates insulin."
@@ -194,6 +250,14 @@ struct SavedReview: Codable, Hashable, Identifiable {
     let range: CarbRange
     let createdAt: Date
     let items: [SavedReviewItem]
+    let checkedItems: [CheckedMealItem]
+    let schemaVersion: Int
+
+    // Presentation must flag historical totals whose source or legacy inputs
+    // cannot establish that every amount passed the checked-entry flow.
+    var historicalAmountNeedsRecheck: Bool {
+        source == nil || (source != .demo && (!items.isEmpty || checkedItems.isEmpty))
+    }
 
     init(
         id: UUID,
@@ -203,7 +267,8 @@ struct SavedReview: Codable, Hashable, Identifiable {
         referenceItemPresent: Bool?,
         range: CarbRange,
         createdAt: Date,
-        items: [SavedReviewItem] = []
+        items: [SavedReviewItem] = [],
+        checkedItems: [CheckedMealItem] = []
     ) {
         self.id = id
         self.mealName = mealName
@@ -213,6 +278,8 @@ struct SavedReview: Codable, Hashable, Identifiable {
         self.range = range
         self.createdAt = createdAt
         self.items = items
+        self.checkedItems = checkedItems
+        schemaVersion = 2
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -223,7 +290,7 @@ struct SavedReview: Codable, Hashable, Identifiable {
         case referenceItemPresent
         case range
         case createdAt
-        case items
+        case items, checkedItems, schemaVersion
     }
 
     init(from decoder: Decoder) throws {
@@ -239,6 +306,17 @@ struct SavedReview: Codable, Hashable, Identifiable {
         range = try container.decode(CarbRange.self, forKey: .range)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         items = try container.decodeIfPresent([SavedReviewItem].self, forKey: .items) ?? []
+        checkedItems = try container.decodeIfPresent([CheckedMealItem].self, forKey: .checkedItems) ?? []
+        schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        guard (1...2).contains(schemaVersion), Set(checkedItems.map(\.id)).count == checkedItems.count else {
+            throw DecodingError.dataCorruptedError(forKey: .checkedItems, in: container, debugDescription: "Invalid review schema or duplicate checked item")
+        }
+        if !checkedItems.isEmpty {
+            guard schemaVersion == 2,
+                  CheckedAmountTotals.compatibilityRange(legacy: items.map(\.carbohydrates), checked: checkedItems) == range else {
+                throw DecodingError.dataCorruptedError(forKey: .range, in: container, debugDescription: "Checked amount total does not match saved envelope")
+            }
+        }
     }
 }
 
@@ -260,10 +338,11 @@ enum LocalReviewStore {
     }
 
     static var storedReviewsAreReadable: Bool {
-        !hasStoredReviewFile || (try? readStoredReviews()) != nil
+        (try? readStoredReviews()) != nil
     }
 
-    static func save(analysis: MealAnalysis) -> Bool {
+    /// Reuse reviewID across retries for one save intent. A changed payload needs a new intent.
+    static func save(analysis: MealAnalysis, reviewID: UUID = UUID()) -> Bool {
         guard let range = analysis.overallRange else { return false }
         let trimmedDescription = analysis.description.trimmingCharacters(in: .whitespacesAndNewlines)
         let mealName: String
@@ -271,8 +350,8 @@ enum LocalReviewStore {
         if analysis.source != .demo, !trimmedDescription.isEmpty {
             mealName = trimmedDescription
             mealNameTreatment = .verbatimUser
-        } else if analysis.source == .personalPhoto {
-            // An empty-description photo analysis may use an instructional
+        } else if analysis.source == .personalPhoto || analysis.source == .labelOnly {
+            // An empty-description image analysis may use an instructional
             // heading such as "Add a little more detail". That is not a meal name.
             mealName = "Your meal review"
             mealNameTreatment = .localizedCatalog
@@ -281,16 +360,30 @@ enum LocalReviewStore {
             mealNameTreatment = .localizedCatalog
         }
         guard var reviews = try? readStoredReviews() else { return false }
+        let savedItems = analysis.componentsEligibleForNewSave.map(SavedReviewItem.init)
+        if let existing = reviews.first(where: { $0.id == reviewID }) {
+            return existing.mealName == mealName && existing.mealNameTreatment == mealNameTreatment
+                && existing.source == analysis.source && existing.referenceItemPresent == analysis.referenceItemPresent
+                && existing.range == range && existing.checkedItems == analysis.checkedItems
+                && existing.items.count == savedItems.count
+                && zip(existing.items, savedItems).allSatisfy { previous, current in
+                    previous.name == current.name && previous.nameTreatment == current.nameTreatment
+                        && previous.source == current.source && previous.sourceTreatment == current.sourceTreatment
+                        && previous.portion == current.portion && previous.allowsPortionAdjustment == current.allowsPortionAdjustment
+                        && previous.carbohydrates == current.carbohydrates
+                }
+        }
         reviews.insert(
             SavedReview(
-                id: UUID(),
+                id: reviewID,
                 mealName: mealName,
                 mealNameTreatment: mealNameTreatment,
                 source: analysis.source,
                 referenceItemPresent: analysis.referenceItemPresent,
                 range: range,
                 createdAt: Date(),
-                items: analysis.includedComponents.map(SavedReviewItem.init)
+                items: savedItems,
+                checkedItems: analysis.checkedItems
             ),
             at: 0
         )
@@ -379,13 +472,42 @@ enum LocalReviewStore {
 #endif
     }
 
-    private static func readStoredReviews() throws -> [SavedReview] {
-        guard hasStoredReviewFile else { return [] }
-        let data = try Data(contentsOf: storageURL)
+    static func readStoredReviews() throws -> [SavedReview] {
+        let data: Data
+        do {
+            data = try Data(contentsOf: storageURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return []
+        }
         let reviews = try JSONDecoder().decode([SavedReview].self, from: data)
         guard Set(reviews.map(\.id)).count == reviews.count else {
             throw StoreError.duplicateReviewID
         }
         return reviews
+    }
+}
+
+private enum CheckedAmountTotals {
+    static func total(_ items: [CheckedMealItem]) -> Decimal? {
+        guard !items.isEmpty else { return nil }
+        var total = Decimal.zero
+        for item in items {
+            var next = Decimal(), value = item.carbohydrateGrams
+            guard NSDecimalAdd(&next, &total, &value, .plain) == .noError else { return nil }
+            total = next
+        }
+        return total
+    }
+
+    static func compatibilityRange(legacy: [CarbRange], checked: [CheckedMealItem]) -> CarbRange? {
+        guard !checked.isEmpty else { return CarbRange.total(of: legacy) }
+        guard var exact = total(checked) else { return nil }
+        var lower = Decimal(), upper = Decimal()
+        NSDecimalRound(&lower, &exact, 0, .down)
+        NSDecimalRound(&upper, &exact, 0, .up)
+        // Bounded before Int conversion; no narrowing or silent Decimal overflow.
+        guard lower >= 0, upper <= Decimal(Int.max) else { return nil }
+        let envelope = CarbRange(low: NSDecimalNumber(decimal: lower).intValue, high: NSDecimalNumber(decimal: upper).intValue)
+        return CarbRange.total(of: legacy + [envelope])
     }
 }

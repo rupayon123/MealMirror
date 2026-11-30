@@ -5,7 +5,12 @@ import UIKit
 @MainActor
 enum CameraAccess {
     static var isAvailable: Bool {
+#if targetEnvironment(simulator)
+        // UIKit can report a camera source on a simulator without a usable camera.
+        false
+#else
         UIImagePickerController.isSourceTypeAvailable(.camera)
+#endif
     }
 
     static func requestAuthorization() async -> Bool {

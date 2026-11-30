@@ -3,6 +3,7 @@ import CoreImage
 import Foundation
 import ImageIO
 import UIKit
+import VisionKit
 import MealCore
 #if DEBUG
 import OSLog
@@ -21,24 +22,46 @@ struct MealAnalysisEngine {
         switch source {
         case .demo:
             return demoMeal.analysis(description: description, referenceItemPresent: referenceItemPresent)
+        case .labelOnly:
+            guard let labelImage else {
+                var analysis = MealAnalysis.empty()
+                analysis.source = .labelOnly
+                analysis.labelTextStatus = .unavailable
+                return analysis
+            }
+            // Even if foodImages are supplied, this explicit route reads only the label.
+            return await analyzeLabel(labelImage, language: language)
         case .manual, .personalPhoto:
-            let photoAI: PhotoAIStatus = if source == .personalPhoto && !foodImages.isEmpty {
-                await LocalPhotoAI.inspect(foodImages, locale: language.locale)
+            let hasFoodPhoto = source == .personalPhoto && !foodImages.isEmpty
+            let bundled: BundledDishRecognizer.Result = if hasFoodPhoto {
+                await BundledDishRecognizer.shared.inspect(foodImages.compactMap { image in
+                    image.cgImage.map { .init(raster: $0, orientation: image.imageOrientation.cgImagePropertyOrientation) }
+                }, photoCount: foodImages.count)
             } else {
-                .notRun
+                .notConfigured
             }
             guard !Task.isCancelled else { return .empty() }
-            let visionStatus: VisionStatus = if source == .personalPhoto && !foodImages.isEmpty && !photoAI.usedLocalModel {
-                await VisionPhotoInspector.inspect(foodImages)
-            } else {
-                .notRun
+            let photoAI: PhotoAIStatus
+            let visionStatus: VisionStatus
+            switch bundled {
+            case let .photo(status):
+                // When a trained bundle is configured, respect its rejection or failure.
+                // A broad Apple photo guess must not overwrite an unknown decision.
+                photoAI = status
+                visionStatus = .notRun
+            case .notConfigured:
+                // The current Apple path remains the comparator until a real bundle is accepted.
+                photoAI = hasFoodPhoto ? await LocalPhotoAI.inspect(foodImages, locale: language.locale) : .notRun
+                guard !Task.isCancelled else { return .empty() }
+                visionStatus = hasFoodPhoto && !photoAI.usedLocalModel ? await VisionPhotoInspector.inspect(foodImages) : .notRun
             }
             guard !Task.isCancelled else { return .empty() }
-            let labelTextStatus: LabelTextStatus = if source == .personalPhoto, let labelImage {
-                await VisionLabelInspector.inspect(labelImage)
+            let labelInspection: LabelInspectionResult = if source == .personalPhoto, let labelImage {
+                await VisionLabelInspector.inspectEvidence(labelImage)
             } else {
-                .notRun
+                LabelInspectionResult(status: .notRun, evidence: nil)
             }
+            let labelTextStatus = labelInspection.status
             guard !Task.isCancelled else { return .empty() }
             let catalog = LocalizationCatalog.shared
             let describedComponents = MealIngredientCatalog.components(
@@ -111,7 +134,7 @@ struct MealAnalysisEngine {
             } else {
                 methodNote = "Add the foods you recognize to build an inspectable carbohydrate range."
             }
-            return MealAnalysis(
+            var analysis = MealAnalysis(
                 title: hasVisualMatches || !photoAI.names.isEmpty ? "Possible foods to check" : (components.isEmpty ? "Add a little more detail" : "Your meal review"),
                 description: description,
                 source: source,
@@ -127,7 +150,25 @@ struct MealAnalysisEngine {
                     : "Confirm whether each item belongs in the total, then choose the closest portion. These local reference ranges are a starting point—not a substitute for a product label or your own trusted carb-counting method.",
                 photoAI: photoAI
             )
+            analysis.labelEvidence = labelInspection.evidence
+            return analysis
         }
+    }
+
+    /// Explicit label-only entry: never classifies a label as a food photograph.
+    func analyzeLabel(_ image: UIImage, language: AppLanguage) async -> MealAnalysis {
+        let inspection = await VisionLabelInspector.inspectEvidence(image)
+        guard !Task.isCancelled else { return .empty() }
+        var analysis = MealAnalysis(
+            title: "Your meal review", description: "", source: .labelOnly,
+            components: [], referenceItemPresent: false, visionStatus: .notRun,
+            labelTextStatus: inspection.status,
+            methodNote: "Check the label and serving before adding an amount.",
+            uncertaintyNote: "Use a package label or another trusted source. This field records carbohydrates only; it never calculates insulin.",
+            photoAI: .notRun
+        )
+        analysis.labelEvidence = inspection.evidence
+        return analysis
     }
 }
 
@@ -183,6 +224,14 @@ enum MealPhotoPreparation {
                 return nil
             }
             return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
+        }
+
+        // Preserve the original raster when it already meets the limit.
+        // Photos import does not upscale these images either.
+        if let pixels = image.cgImage,
+           pixels.width > 0, pixels.height > 0,
+           max(CGFloat(pixels.width), CGFloat(pixels.height)) <= maxPixelSize {
+            return image
         }
 
         // preparingThumbnail's size is in points; Vision receives CGImage pixels.
@@ -377,48 +426,232 @@ private struct SendablePhoto: @unchecked Sendable {
     let image: UIImage
 }
 
+fileprivate struct LabelInspectionResult: Sendable {
+    let status: LabelTextStatus
+    let evidence: LabelEvidence?
+    static var unavailable: Self { Self(status: .unavailable, evidence: nil) }
+}
+
 enum VisionLabelInspector {
     static func inspect(_ image: UIImage) async -> LabelTextStatus {
-        guard let cgImage = image.cgImage else { return .unavailable }
-        let cancellation = VisionCancellationLatch<LabelTextStatus>()
+        await inspectEvidence(image).status
+    }
+
+    fileprivate static func inspectEvidence(_ image: UIImage) async -> LabelInspectionResult {
+        guard !Task.isCancelled else { return .unavailable }
+        if #available(iOS 26, *) {
+            let structured = await inspectDocument(image)
+            guard !Task.isCancelled else { return .unavailable }
+            if let evidence = structured.evidence, !evidence.regions.isEmpty || !evidence.tables.isEmpty {
+                return structured
+            }
+        }
+        guard let cgImage = image.cgImage, ImageAnalyzer.isSupported else {
+            return await inspectSpatialText(image)
+        }
+        // Keep structured cells when available. Live Text supplies display text
+        // only: it cannot establish a serving, a checked value or cell geometry.
+        let liveText = await inspectLiveText(cgImage, orientation: image.imageOrientation.cgImagePropertyOrientation)
+        guard !Task.isCancelled else { return .unavailable }
+        if case let .read(lines) = liveText.status, !lines.isEmpty { return liveText }
+
+        let spatial = await inspectSpatialText(image)
+        guard !Task.isCancelled else { return .unavailable }
+        // Distinguish a completed, empty read from an unavailable recognizer.
+        if case .unavailable = spatial.status, case .read = liveText.status { return liveText }
+        return spatial
+    }
+
+    private static func inspectLiveText(
+        _ image: CGImage, orientation: CGImagePropertyOrientation
+    ) async -> LabelInspectionResult {
+        let gate = LabelDocumentGate()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                let gate = VisionContinuationGate(continuation: continuation, fallback: .unavailable)
-                guard cancellation.register(gate) else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
-                    gate.cancelAndResume()
+                guard gate.register(continuation) else { return }
+                let worker = Task {
+                    do {
+                        try Task.checkCancellation()
+                        let result = try await ImageAnalyzer().analyze(
+                            image, orientation: orientation, configuration: .init(.text)
+                        )
+                        try Task.checkCancellation()
+                        var lines: [String] = []
+                        var truncated = false
+                        result.transcript.enumerateLines { line, stop in
+                            let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !text.isEmpty else { return }
+                            guard lines.count < 24 else { truncated = true; stop = true; return }
+                            // Never present a partial numeric line as its full transcription.
+                            guard text.unicodeScalars.prefix(513).count <= 512 else { truncated = true; return }
+                            lines.append(text)
+                        }
+                        let evidence = LabelEvidence(route: .liveText, regions: [], isTruncated: truncated)
+                        gate.finish(LabelInspectionResult(status: .read(lines: lines), evidence: evidence))
+                    } catch { gate.finish(.unavailable) }
                 }
+                gate.register(worker: worker)
+                let timer = Task {
+                    do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                    gate.finish(.unavailable)
+                }
+                gate.register(timer: timer)
+            }
+        } onCancel: { gate.finish(.unavailable) }
+    }
+
+    private static func inspectSpatialText(_ image: UIImage) async -> LabelInspectionResult {
+        guard !Task.isCancelled, let cgImage = image.cgImage else { return .unavailable }
+        let cancellation = VisionCancellationLatch<LabelInspectionResult>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let gate = VisionContinuationGate(continuation: continuation, fallback: LabelInspectionResult.unavailable)
+                guard cancellation.register(gate) else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 12) { gate.cancelAndResume() }
                 DispatchQueue.global(qos: .userInitiated).async {
                     let request = VNRecognizeTextRequest { request, error in
-                        guard error == nil else {
-                            gate.resume(with: .unavailable)
-                            return
+                        guard error == nil else { gate.resume(with: .unavailable); return }
+                        let observations = (request.results ?? []).compactMap { $0 as? VNRecognizedTextObservation }
+                        var regions: [LabelTextRegion] = []
+                        var truncated = observations.count > 128
+                        for (index, observation) in observations.prefix(128).enumerated() {
+                            guard let raw = observation.topCandidates(1).first?.string else { continue }
+                            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !text.isEmpty else { continue }
+                            if text.count > 512 { truncated = true }
+                            let box = observation.boundingBox
+                            regions.append(LabelTextRegion(id: "ocr-\(index)", text: String(text.prefix(512)),
+                                                           x: Double(box.minX), y: Double(box.minY), width: Double(box.width), height: Double(box.height)))
                         }
-                        let lines = (request.results ?? [])
-                            .compactMap { $0 as? VNRecognizedTextObservation }
-                            .compactMap { $0.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                        gate.resume(with: .read(lines: Array(lines.prefix(24))))
+                        let evidence = LabelEvidence(route: .spatialOCR, regions: regions, isTruncated: truncated)
+                        gate.resume(with: LabelInspectionResult(status: .read(lines: Array(regions.prefix(24).map(\.text))), evidence: evidence))
                     }
                     request.recognitionLevel = .accurate
                     request.automaticallyDetectsLanguage = true
                     request.usesLanguageCorrection = false
                     guard gate.register(request) else { return }
-                    let handler = VNImageRequestHandler(
-                        cgImage: cgImage,
-                        orientation: image.imageOrientation.cgImagePropertyOrientation,
-                        options: [:]
-                    )
-                    do {
-                        try handler.perform([request])
-                    } catch {
-                        gate.resume(with: .unavailable)
-                    }
+                    let handler = VNImageRequestHandler(cgImage: cgImage, orientation: image.imageOrientation.cgImagePropertyOrientation, options: [:])
+                    do { try handler.perform([request]) }
+                    catch { gate.resume(with: .unavailable) }
                 }
             }
-        } onCancel: {
-            cancellation.cancel()
-        }
+        } onCancel: { cancellation.cancel() }
+    }
+
+    @available(iOS 26, *)
+    private static func inspectDocument(_ image: UIImage) async -> LabelInspectionResult {
+        guard let cgImage = image.cgImage else { return .unavailable }
+        let gate = LabelDocumentGate()
+        let orientation = image.imageOrientation.cgImagePropertyOrientation
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard gate.register(continuation) else { return }
+                let worker = Task {
+                    do {
+                        try Task.checkCancellation()
+                        var request = RecognizeDocumentsRequest()
+                        request.textRecognitionOptions.automaticallyDetectLanguage = true
+                        request.textRecognitionOptions.useLanguageCorrection = false
+                        request.textRecognitionOptions.maximumCandidateCount = 1
+                        request.barcodeDetectionOptions.enabled = false
+                        let observations = try await request.perform(on: cgImage, orientation: orientation)
+                        try Task.checkCancellation()
+                        var regions: [LabelTextRegion] = []
+                        var cells: [LabelTableCell] = []
+                        var truncated = observations.count > 4
+                        for (documentIndex, observation) in observations.prefix(4).enumerated() {
+                            let document = observation.document
+                            for (index, paragraph) in document.paragraphs.enumerated() {
+                                if regions.count == 128 { truncated = true; break }
+                                let raw = paragraph.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !raw.isEmpty else { continue }
+                                if raw.count > 512 { truncated = true }
+                                if let region = documentRegion(id: "doc-\(documentIndex)-\(index)", text: String(raw.prefix(512)), points: paragraph.boundingRegion.normalizedPoints.map { CGPoint(x: Double($0.x), y: Double($0.y)) }) {
+                                    regions.append(region)
+                                }
+                            }
+                            if document.tables.count > 8 { truncated = true }
+                            for (tableIndex, table) in document.tables.prefix(8).enumerated() {
+                                let tableID = "table-\(documentIndex)-\(tableIndex)"
+                                var seen = Set<String>()
+                                // A merged cell can appear in more than one row. Retain its ranges once.
+                                for row in table.rows {
+                                    for cell in row {
+                                        let key = "\(cell.rowRange)-\(cell.columnRange)"
+                                        guard seen.insert(key).inserted else { continue }
+                                        if cells.count == 128 { truncated = true; break }
+                                        let raw = cell.content.text.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        if raw.count > 512 { truncated = true }
+                                        guard !raw.isEmpty,
+                                              let region = documentRegion(id: tableID + "-" + key, text: String(raw.prefix(512)), points: cell.content.boundingRegion.normalizedPoints.map { CGPoint(x: Double($0.x), y: Double($0.y)) }) else { continue }
+                                        cells.append(LabelTableCell(tableID: tableID, rows: cell.rowRange, columns: cell.columnRange, region: region))
+                                    }
+                                    if cells.count == 128 { truncated = true; break }
+                                }
+                            }
+                        }
+                        let evidence = LabelEvidence(route: .structuredDocuments, regions: regions, tables: cells, isTruncated: truncated)
+                        let displayText = regions.isEmpty ? cells.map { $0.region.text } : regions.map(\.text)
+                        gate.finish(LabelInspectionResult(status: .read(lines: Array(displayText.prefix(24))), evidence: evidence))
+                    } catch { gate.finish(.unavailable) }
+                }
+                gate.register(worker: worker)
+                let timer = Task {
+                    do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                    gate.finish(.unavailable)
+                }
+                gate.register(timer: timer)
+            }
+        } onCancel: { gate.finish(.unavailable) }
+    }
+
+    private static func documentRegion(id: String, text: String, points: [CGPoint]) -> LabelTextRegion? {
+        guard !points.isEmpty, points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
+        let x = points.map(\.x).min()!, y = points.map(\.y).min()!
+        let right = points.map(\.x).max()!, top = points.map(\.y).max()!
+        guard x >= 0, y >= 0, right <= 1, top <= 1, right > x, top > y else { return nil }
+        return LabelTextRegion(id: id, text: text, x: Double(x), y: Double(y), width: Double(right-x), height: Double(top-y))
+    }
+}
+
+/// Caller deadline and cancellation return promptly even if the OS worker is slow.
+/// Cancellation is requested asynchronously; this does not prove OS compute stopped.
+private final class LabelDocumentGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var result: LabelInspectionResult?
+    private var continuation: CheckedContinuation<LabelInspectionResult, Never>?
+    private var worker: Task<Void, Never>?
+    private var timer: Task<Void, Never>?
+
+    func register(_ value: CheckedContinuation<LabelInspectionResult, Never>) -> Bool {
+        lock.lock()
+        let completed = result
+        if completed == nil { continuation = value }
+        lock.unlock()
+        if let completed { value.resume(returning: completed) }
+        return completed == nil
+    }
+    func register(worker value: Task<Void, Never>) { register(value, isTimer: false) }
+    func register(timer value: Task<Void, Never>) { register(value, isTimer: true) }
+    private func register(_ value: Task<Void, Never>, isTimer: Bool) {
+        lock.lock()
+        let pending = result == nil
+        if pending { if isTimer { timer = value } else { worker = value } }
+        lock.unlock()
+        if !pending { Self.cancel(value) }
+    }
+    func finish(_ value: LabelInspectionResult) {
+        lock.lock()
+        guard result == nil else { lock.unlock(); return }
+        result = value
+        let current = continuation, currentWorker = worker, currentTimer = timer
+        continuation = nil; worker = nil; timer = nil
+        lock.unlock()
+        current?.resume(returning: value)
+        Self.cancel(currentWorker); Self.cancel(currentTimer)
+    }
+    private static func cancel(_ task: Task<Void, Never>?) {
+        if let task { DispatchQueue.global(qos: .utility).async { task.cancel() } }
     }
 }
 

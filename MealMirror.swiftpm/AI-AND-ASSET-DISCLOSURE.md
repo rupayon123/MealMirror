@@ -1,5 +1,119 @@
 # AI and asset disclosure working record
 
+## Pixel Kitchen interaction follow-up
+
+The UI designs and Front end Codex chats used the private design studies to
+refine Welcome, action icon spacing, names-only completion, label entry and
+History. Full Stack integrated the changes and checked source/package identity.
+The design studies are not bundled artwork or native test evidence.
+
+Codex drafted 22 values per language for the existing 17 non-English locales. These drafts have automated checks and still need fluent review.
+
+## November 29 photo and label journey
+
+The Front end and UI designs Codex chats reviewed action hierarchy in the
+Pixel Kitchen interface. AI-assisted SwiftUI changes give an unfinished
+meal a visible Resume action while keeping alternatives available. The
+label-only path leads with the label. The app offers cancellation during
+photo import and gives more specific feedback while checking a typed
+amount. Full Stack integrated the changes and prepared the exact packages.
+Automated syntax and source checks do not establish rendered accessibility.
+
+The Back end Codex chat compared the local photo classifier's identifiers
+with the catalog matcher. It separated whole machine labels from free
+description matching to avoid treating a scene label as a food name. The
+app still treats these as possible names and requires a separate checked
+amount. No trained model weights or new external art are included.
+
+## Settings hierarchy refresh
+
+Full Stack used Codex to move the existing help and welcome-guide actions
+to the top of Settings, preserve the language and privacy controls, and
+consolidate app name and version in a layout that stacks for accessibility
+text sizes. It added VoiceOver section-heading traits. Existing icons,
+localized labels and privacy behavior were reused. Native and assistive
+technology verification are pending.
+
+## Multilingual review proposal
+
+Codex combined the names-only Home and Resume action and the clearer History and privacy wording. Front end drafted five new strings in 17 non-English locales. The translations and rendered layout remain open for qualified review. No model or storage schema was changed.
+
+## Multilingual photo-clue text guard
+
+Codex traced the existing model-generated name filter and extended its narrow
+insulin term checks using spellings found in MealMirror's existing language
+catalogs. The guard applies to Apple-model name clues. It does not alter
+typed food names, the inspection prompt, label reading or amounts. A source
+and Foundation text-folding probe checked representative inputs. Those checks
+do not establish model accuracy, complete filtering or app runtime behavior.
+The applicant should review this AI-assisted change before submission.
+
+## Checked amount wording
+
+The UI designs and Full Stack Codex chats reviewed the amount form and clarified
+the wording for amount per serving, servings eaten and the total for one item.
+Five English strings were added. The arithmetic, validation and explicit check
+before adding an item were preserved. Non-English copy uses the English fallback
+for the new phrases until translated. Native comprehension is still unverified.
+
+## Analysis cancellation
+
+The Front end Codex chat added a visible Cancel action to the processing screen
+and made the control separately available to accessibility services. Full Stack
+reviewed the source and used the app’s locale lookup for the action and hint.
+The action uses the existing task cancellation and stale-result guard. Native
+focus, draft preservation and late-result behavior still need device checks.
+
+## Isolated kitchen-journey integration — November 26, 2026
+
+The Front end Codex chat prepared AI-assisted changes to three-step headings,
+photo-action hierarchy, name-only editing, unsure/manual recovery and separate
+checked-amount entry. Seven English catalog entries were added. Full Stack
+reviewed and applied the patch to a new private integration copy; the previous
+active candidate and audited ZIP were preserved. Nineteen static source checks
+passed, and Testing independently reviewed the requested boundaries. No compiled
+or rendered acceptance, recognition improvement or device behavior is established
+by this source-only integration. No model weights or numeric-calculation changes
+were added. Existing artwork/fonts and native SF Symbols are reused; no external
+web component or artwork was imported. The applicant must review the interface
+and personally decide the final first action and whether names-only work needs a
+separate finish action; those decisions have not been attributed to them here.
+
+## Private integrated candidate assistance — November 26, 2026
+
+The private candidate includes AI-assisted custom Core ML adapter, model-contract,
+pixel preparation and engine routing work. Synthetic adapter checks and the
+separate 24-example development experiment do not establish food accuracy; no
+validated food model or test fixture is bundled. Camera small-image preparation
+was aligned with import, with preprocessing checks kept outside the app. The
+guided-practice UI assistance is recorded below. These are assistance records,
+not certified applicant contributions.
+
+Full Stack used Codex to inspect the integrated engine and author an exact-struct
+Swift 6 routing regression with explicit provider/domain/image doubles: 11 cases
+and 55 assertions passed. This is not real inference, OCR, visible UI, nutrition
+arithmetic or physical-device evidence. Codex also researched the official 2027
+rules, corrected outdated packaging documentation, prepared an English-only
+source package and wrote a scoped submission audit. AI-assisted data screening
+and development experiments remain separate; their complete tools, dataset and
+version records must be reconciled before final disclosure. No research photos,
+trained weights, synthetic model or diagnostic runner is included in this source
+candidate.
+
+The applicant must personally review, understand and explain the model/engine
+boundaries, fallback, confirmed-amount calculation, storage and interface. They
+must record significant implementation/design decisions and work actually done
+by them, without relabelling generated work as their own. Those contributions
+are not established by this log. Applicant-owned work, complete assistance and
+rights review, eligibility/enrollment evidence and applicant-written answers
+remain required. This factual record is not an application answer.
+
+## Build38 overhaul assistance — November7,2026
+
+Codex and its coordinated Front end, Back end and UI chats implemented a more prominent photo/label capture flow and an explicit label-only analysis route. Codex added local Vision document/table evidence on supported OS versions with spatial OCR fallback, a person-confirmed same-serving decimal calculation, and versioned saved checked-amount provenance. Photos and raw label text remain transient. The image language-model path still supplies tentative names only; no photo supplies an automatic portion, carbohydrate amount or insulin dose. Numeric label autofill remains gated pending independent field/basis evaluation.
+
+Codex added readable checked-entry/review/history UI and draft translations for22 new keys across18 resource languages. The existing artwork was retained, and UI specifications used public interaction references without importing web components. Human language review, independent recognition and label-quality evaluation, full accessibility and physical offline acceptance remain outstanding. Source/component/build/native evidence is recorded separately and must not be generalized beyond its actual surface. The applicant must inspect and understand the resulting code and describe all AI assistance truthfully.
+
 This is a project-history checklist for the applicant, not a Challenge essay. Apple requires AI assistance to be fully disclosed and expects significant individual contribution and technical understanding. The applicant must verify the complete project history and final archive before answering Apple's form.
 
 ## Assistance in this candidate
@@ -30,7 +144,7 @@ Codex integrated an original floating-object pixel icon family supplied by the c
 
 Codex also wrote a shared stepped surface shape for existing controls, cards, forms, language selection and photo frames, removed extra icon badge borders, grouped related Home and Settings rows, clipped safety-callout accents to the shared outline, and kept photo-source and selected-label meanings distinct. Existing text, accessibility action labels, meal/AI/storage logic and numeric safety boundaries are unchanged. This records assistance and provenance, not native visual, comprehension or clinical acceptance. The applicant must inspect and understand the actual final code/assets.
 
-Build24 adds the UI design chat’s isolated native SwiftUI pass: shared panel/card/field/chip corner tiers, separate Camera/Photos controls within one tray, fewer nested frames, explicit manual-entry field borders, and a visible Settings word where space permits. It preserves the intrinsic-height accessibility caption fix. The original procedural Settings gear was redrawn as a regular eight-tooth object; its three exports match the handoff and the other 57 full-family PNG exports remain unchanged. These are AI-assisted source and asset changes, not evidence of complete native interaction or human comprehension acceptance.
+Build24 adds the UI design chat’s isolated native SwiftUI pass: shared panel/card/field/chip corner tiers, separate Camera/Photos controls within one tray, fewer nested frames, explicit manual-entry field borders, and a visible Settings word where space permits. It preserves the intrinsic-height accessibility caption fix. The original procedural Settings gear was redrawn as a regular eight-tooth object; its two bundled appearance files (light and dark) were redrawn. The app bundles 26 MMObject icon image sets containing 52 PNGs; the larger design-handoff export inventory is separate from these bundled icons. These are AI-assisted source and asset changes, not evidence of complete native interaction or human comprehension acceptance.
 
 Build25 applies a further AI-assisted presentation refinement from the UI design chat: repeated Settings and item-form body headings are removed while native navigation titles and toolbar actions remain; passive photo counters and empty-state text use quieter presentation; the separate nutrition-label controls gain a visible role heading and retain full role-specific accessibility labels. Existing string keys, control identifiers, selection limits, actions, disabled rules and data/AI/storage logic are preserved. Native verification is recorded separately.
 
@@ -53,3 +167,64 @@ AI assistance prepared the local label-viewing SwiftUI changes and initial trans
 ## Build 29 Review hierarchy
 
 Codex integrated the companion design workflow’s Review changes: each included item shows its adjusted amount and own source before a current food-photo preview; Practice sources are marked separately. The current in-memory food image appears only before Save for a personal-photo review and is not added to history. The existing care-plan explanation remains below the items, with a concise no-dose boundary beside the total. No model, nutrient calculation, network endpoint or saved-data format was added. Native review and verification are recorded separately; this is AI-assisted interface work for the applicant to inspect and understand.
+
+## Interface refinement — build 30
+
+AI assistance helped revise shared adaptive palette tokens, remove decorative background patterns, prioritize the existing welcome-guide action, reorder help before history, simplify Home hierarchy, separate confirmation guidance from the switch label and stack Review content at accessibility text sizes. Nitrome was inspected as a visual reference; no Nitrome artwork, code, logo or copy was included. Welcome replay uses a separate presentation with Done and preserves completion state; the guide adds a direct entry with the existing optional Practice examples first. Redundant meal-entry introduction is removed, description guidance follows its field, and Review uses a literal action heading. Shared content panels use quieter borders without raised shadows, and the Settings icon uses its readable full size. English safety-title typography adds a discretionary hyphen in recommendation to avoid an orphan letter at maximum text size; wording and other-language values are unchanged. The empty description has a localized non-interactive placeholder; its existing accessibility label and hint remain. Existing original assets and licensed fonts remain. The applicant must review and understand these changes.
+
+## Font notice packaging — build 31
+
+Codex changed package resource declarations to include the existing full Nunito and Pixelify Sans licence texts in the built app as well as the source ZIP. The font binaries, licence wording, interface and analysis logic are unchanged. A byte-comparison tool checks the actual distributed fonts and notices against the source files; this check does not replace the applicant's review of asset rights and attribution.
+
+## Photo entry wording — build 32
+
+Codex replaced the visible “Library” labels at Home, empty meal-photo entry and label-photo entry with the existing localized “Choose from Photos” key. The wrapped Home label is centered. Existing picker actions, accessibility identifiers and role-specific accessibility labels are preserved. No translation, model or nutrient logic was added. Rendered checks and human comprehension acceptance are separate.
+
+## Multiline photo-choice clearance — build 33
+
+Codex added vertical space inside each food/label photo-choice control after native build32 screenshots showed Tamil text meeting the tray border at maximum text size. Full Dynamic Type scaling, label text, icon, picker roles and existing minimum target height are preserved. This is AI-assisted layout work; fresh native visual verification and human language/comprehension review remain separate requirements.
+
+## Photo instructions and language coverage — build 34
+
+Codex reused existing localized keys for the meal heading, photo roles, removal and additional-photo selection. Five short instructions and role-specific spoken labels were added to all18 local catalogs and .strings files. These translations are AI-assisted drafts pending fluent human review and early-reader/caregiver validation. A second AI-assisted review aligned Tamil label terminology with the existing heading and clarified the reused Bengali history/privacy sentence. They distinguish up to3 views of one meal, one optional nutrition label and amounts entered by the user; no translation service, network dependency, amount calculation or image-model behavior changed. Native rendered checks are separate from resource coverage.
+
+
+## Photo analysis feedback — build 35
+
+Codex added an outcome message and a recovery action for photo analysis, with separate states for tentative clues, no clear clues and unavailable inspection. Codex drafted the new and revised translations; a qualified human must review their meaning and readability. A direct Adjust ingredients action is included beside Vision fallback feedback, using the existing editor and translations. The model, food suggestions, carbohydrate calculations and saved record format are unchanged. The applicant must review and understand this change, and rendered and early-reader checks remain separate.
+
+## Recovery button identifiers — build36
+
+Codex removed the feedback card container identifier after the native diagnostic showed it overriding the Add item child button identifier. Child button identifiers, actions, models, amounts and storage are unchanged. Original failing assertions are retained for fresh normal/maximum-text verification. The applicant must review and understand this assistance.
+
+
+## Prepared build37 approved interface integration
+
+Codex integrated the companion UI workflow’s AI-assisted blue/coral adaptive palette and20 original icon assets, plus selected-photo rainbow framing, onto the tested build36 source. Existing stepped surface geometry, photo-source spacing, recovery identifiers and data/analysis behavior are preserved. The rainbow frame shares the existing pixel shape and checks Reduce Motion; runtime acceptance is recorded separately. Original icon vector source is draw-icons.mjs at interface-portfolio source commit d489cc21c37f6ee3285572309b44aa036a5e8dea, rasterized to48px transparent PNGs. The design workflow reports user-provided visual references; these are not incorporated third-party brand icons. Applicant must inspect the originals, confirm rights, review and understand all AI-assisted changes before submission.
+
+## Guided-practice candidate — November 26, 2026
+
+GPT-6.2 Sol (Codex) reviewed the published 2027 rules and authored the candidate's Welcome and Home entry points for the existing bundled practice workflow. It reused the app's existing sample meals, translations, assets, safety controls, and navigation. No model was trained and no new numeric estimate, image, network service, or third-party dependency was added. The candidate is not the applicant's verified individual work or final submission; the applicant must review the exact artifact, record all assistance, substantiate their own significant contributions, and write the application responses themselves. A simulator practice check does not establish real-meal recognition, physical-device offline performance, or clinical suitability.
+
+The same candidate extracts the existing camera-preparation callback into a typed helper to keep the SwiftUI view buildable on Xcode 27.2. Cancellation and current-photo generation guards remain in place. This refactor was authored with GPT-6.2 Sol and does not establish physical camera performance.
+
+## Build 41 interface and analysis changes
+
+### Photo-first and Pixel Kitchen interface
+
+OpenAI Codex assisted with the design review and SwiftUI implementation of the photo-first Welcome and Home routes, including camera availability, the Photos picker, Practice, and the Welcome guide replay. It assisted with the shared action icon and label layout, the unfinished meal and name-only review flows, nutrition-label and checked-amount controls, and saved review and History recovery states. Codex also assisted with interface copy, draft translations, and documentation. The new and revised translations need review by fluent speakers.
+
+The opening mark reuses the existing CurryMarkCutout artwork, which is derived from the applicant-supplied pot emblem and has prior AI-assisted edits documented in the main disclosure. Codex assisted with the SwiftUI framing and steam animation. The source provides a settled mark when Reduce Motion or VoiceOver is active. Design studies guided the layout. The existing disclosure remains the source for the emblem, kitchen icons, bundled Practice images and font licences.
+
+### Whole-label matching for the Vision fallback
+
+Codex assisted with separating machine-generated label matching from the catalog’s existing free-text description matching. The fallback compares whole normalized Vision labels to catalog names or an explicit alias. For example, `coffee_bean` and `rice_field` are no longer parsed as beans or rice, while recognized whole labels such as `green_beans` and `white_bread` can still suggest food names. Suggestions require person review and cannot set portions or carbohydrate amounts. This change adds no trained weights to the package.
+
+Codex helped prepare a focused catalog regression. All 16 checks passed on the Mac against the integrated matcher. This covers catalog matching. Food recognition accuracy, real-device camera and offline behavior, and accessibility remain separate verification work. Source and test findings in this addendum describe assistance and evidence for this candidate. The applicant should confirm the final code and packaged resources, account for the AI tools used, and describe their own contribution in their own words.
+### Nutrition-label reading and manual inspection
+
+Codex assisted with a VisionKit Live Text fallback for label transcription when structured Vision recognition returns no text. The fallback shows text for user review and leaves the serving and carbohydrate fields empty. Codex also assisted with extending label zoom for narrow screens and keeping zoom controls accessible. The applicant should verify the displayed text against the original label before entering a value.
+
+## Build 42 opening
+
+Codex assisted with restoring the existing food orbit on cold launch and redesigning Welcome around the applicant’s pot artwork. Existing steam and framing motion plays as the orbit makes way for Welcome. The new SwiftUI place setting uses existing colors, icons and artwork. Reduce Motion and VoiceOver use the still artwork with controls available. No third-party artwork or resources were added for this revision.

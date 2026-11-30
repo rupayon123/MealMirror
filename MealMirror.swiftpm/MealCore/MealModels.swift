@@ -251,6 +251,17 @@ public enum MealIngredientCatalog {
         }
     }
 
+    // Complete photo labels whose catalog name differs. Keep these aliases
+    // separate from free-text matching so a compound never supplies ingredients.
+    private static let photoLabelAliases = [
+        "apple juice": "juice",
+        "brown rice": "rice",
+        "citrus fruit": "fruit",
+        "green beans": "beans",
+        "white bread": "bread",
+        "white rice": "rice"
+    ]
+
     public static func components(
         matchingLabels labels: [String],
         locale: Locale = Locale(identifier: "en"),
@@ -259,14 +270,20 @@ public enum MealIngredientCatalog {
         var seenIDs = Set<String>()
         var matches: [MealComponent] = []
         for label in labels {
-            // Vision emits independent labels. Joining them can invent a food
-            // phrase, such as "whole orange" from "whole" and "orange".
-            for component in components(
-                matching: label,
-                locale: locale,
-                localizedKeyword: localizedKeyword
-            ) where seenIDs.insert(component.id).inserted {
-                matches.append(component)
+            // A Vision identifier names one category. A rice field and a coffee
+            // bean can both appear in a food scene without being meal items.
+            let normalized = label.replacingOccurrences(of: "_", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased(with: locale)
+            guard !normalized.isEmpty else { continue }
+            let keyword = photoLabelAliases[normalized] ?? normalized
+            for rule in rules {
+                let matchesLabel = rule.keywords.contains {
+                    $0 == keyword || localizedKeyword($0).lowercased(with: locale) == keyword
+                }
+                if matchesLabel && seenIDs.insert(rule.component.id).inserted {
+                    matches.append(rule.component)
+                }
             }
         }
         return matches.filter { component in

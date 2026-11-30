@@ -15,8 +15,6 @@ struct SettingsView: View {
             CountertopBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    brandCard
-
                     sectionHeading("Learn")
                     VStack(spacing: 0) {
                         actionRow("How MealMirror works", icon: .info, identifier: "carbin.settings.how", action: onHowItWorks)
@@ -26,7 +24,6 @@ struct SettingsView: View {
                     .workbenchSurface(inset: 0)
 
                     if localization.availableLanguages.count > 1 {
-                        sectionHeading("Language")
                         LanguagePickerMenu(
                             accessibilityIdentifier: "carbin.settings.language",
                             showsCurrentLanguage: true
@@ -44,13 +41,7 @@ struct SettingsView: View {
                     .workbenchSurface(inset: 0)
 
                     sectionHeading("About")
-                    VStack(alignment: .leading, spacing: 12) {
-                        LabeledContent("App") { Text("MealMirror") }
-                        LabeledContent("Meaning") { Text(localization.text("A clearer view of your meal")) }
-                        LabeledContent("Version") { Text(versionLabel).monospacedDigit() }
-                    }
-                    .foregroundStyle(CarbInTheme.ink)
-                    .workbenchSurface()
+                    appDetails
                 }
                 .frame(maxWidth: 720, alignment: .leading)
                 .padding(20)
@@ -71,46 +62,34 @@ struct SettingsView: View {
         Text(title)
             .font(CarbInTheme.display(.title3, size: 19))
             .foregroundStyle(CarbInTheme.ink)
+            .accessibilityAddTraits(.isHeader)
             .padding(.top, 5)
     }
 
-    private var brandCard: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                HStack(spacing: 12) {
-                    MealMirrorBadge(showsStars: false)
-                        .frame(width: 54, height: 54)
-                        .accessibilityHidden(true)
-                    Text("MealMirror")
-                        .font(CarbInTheme.brand(.headline, size: 17))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
+    private var appDetails: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return layout {
+            MealMirrorBadge(showsStars: false)
+                .frame(width: 48, height: 48)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("MealMirror")
+                    .font(CarbInTheme.brand(.headline, size: 17))
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Version")
+                    Text(verbatim: versionLabel).monospacedDigit()
                 }
-            } else {
-                HStack(spacing: 14) {
-                    MealMirrorBadge(showsStars: false)
-                        .frame(width: 54, height: 54)
-                        .accessibilityHidden(true)
-                    brandCopy
-                }
+                .font(CarbInTheme.reading(.subheadline, size: 15))
+                .foregroundStyle(CarbInTheme.mutedInk)
+                .accessibilityElement(children: .combine)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .mealTicket()
-    }
-
-    private var brandCopy: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("MealMirror")
-                .font(CarbInTheme.brand(.title3, size: 19))
-                .lineLimit(1)
-                .minimumScaleFactor(0.55)
-            Text(localization.text("A clearer view of your meal"))
-                .font(CarbInTheme.reading(.subheadline, size: 15, weight: .semibold))
-                .foregroundStyle(CarbInTheme.tomato)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(CarbInTheme.ink)
+        .workbenchSurface()
     }
 
     private func actionRow(
@@ -182,7 +161,7 @@ struct PrivacyPolicyView: View {
             PolicySection(
                 symbol: "internaldrive.fill",
                 title: "Saved review data",
-                body: "If you choose Save, MealMirror stores whether the review began with Practice, a description, or selected photos; the saved meal name or your description; whether you marked a reference item; each included food’s name, source label, portion choice, and reviewed carbohydrate range; the total range; the date; and a random identifier in a protected local file. Photos and recognized label text are not saved. The file is excluded from device backups. Language and onboarding preferences are stored in app preferences. Insulin ratios and insulin-unit arithmetic are not saved."
+                body: "If you choose Save, MealMirror keeps the review on this device. Your typed meal description can become the title. A real meal keeps the food names and amounts you checked, along with the source details you entered and any serving details used to calculate them. Practice entries can contain example amounts. The review also includes its total, date, input type, reference note and a random identifier. Photos and text read automatically from labels are left out. The protected file is excluded from device backups. Language and onboarding settings are stored in app preferences."
             )
             PolicySection(
                 symbol: "network.slash",

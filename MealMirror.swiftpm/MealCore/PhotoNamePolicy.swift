@@ -22,6 +22,7 @@ public enum PhotoNamePolicy {
             )
             let tokens = folded.components(separatedBy: CharacterSet.letters.inverted)
             guard !tokens.contains(where: excludedTokens.contains),
+                  !excludedInsulinTerms.contains(where: { folded.contains($0) }),
                   seen.insert(folded).inserted else { continue }
             result.append(name)
             if result.count == 6 { break }
@@ -33,6 +34,17 @@ public enum PhotoNamePolicy {
         "insulin", "dose", "doses", "unit", "units", "carbohydrate",
         "carbohydrates", "glucose", "grams", "bolus", "boluses", "carb", "carbs"
     ]
+
+    // Whole-token splitting misses scripts without spaces and words that add
+    // suffixes to the drug name. Apply this narrow check to model clues only.
+    private static let excludedInsulinTerms = [
+        "insulin", "inzulin", "أنسولين", "إنسولين", "انسولين", "انسولین",
+        "ইনসুলিন", "ઇન્સ્યુલિન", "इंसुलिन", "इन्सुलिन", "ਇੰਸੁਲਿਨ",
+        "இன்சுலின்", "インスリン", "인슐린", "胰島素", "胰岛素"
+    ].map {
+        $0.folding(options: [.caseInsensitive, .diacriticInsensitive],
+                   locale: Locale(identifier: "en_US_POSIX"))
+    }
 
     private static func cleanedName(_ rawName: String) -> String? {
         var normalized = ""
