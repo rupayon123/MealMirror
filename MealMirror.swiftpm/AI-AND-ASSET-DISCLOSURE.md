@@ -228,3 +228,7 @@ Codex assisted with a VisionKit Live Text fallback for label transcription when 
 ## Build 42 opening
 
 Codex assisted with restoring the existing food orbit on cold launch and redesigning Welcome around the applicant’s pot artwork. Existing steam and framing motion plays as the orbit makes way for Welcome. The new SwiftUI place setting uses existing colors, icons and artwork. Reduce Motion and VoiceOver use the still artwork with controls available. No third-party artwork or resources were added for this revision.
+
+## Build 43 launch timing
+
+Codex assisted with a slower food orbit and a short camera-framing transition. The transition uses the existing SwiftUI shapes and theme. It does not use the camera or create an image.

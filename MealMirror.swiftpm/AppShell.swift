@@ -22,6 +22,10 @@ struct CarbInRootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
+    private var showsAnimatedOpening: Bool {
+        showsLaunchOrbit && !reduceMotion && !voiceOver
+    }
+
     var body: some View {
         Group {
             if hasCompletedOnboarding {
@@ -35,22 +39,23 @@ struct CarbInRootView: View {
         }
         .background(CarbInTheme.canvas.ignoresSafeArea())
         .environment(\.kitchenOpeningSettled, openingSettled)
+        .accessibilityHidden(showsAnimatedOpening)
         .overlay {
-            if showsLaunchOrbit && !reduceMotion && !voiceOver {
+            if showsAnimatedOpening {
                 KitchenLaunchOrbit {
-                    dismissLaunchOrbit()
+                    finishOpening(animated: true)
                 }
                 .transition(.opacity)
             }
         }
-        .task(id: scenePhase) {
-            if scenePhase == .background {
-                showsLaunchOrbit = false
-                openingSettled = true
+        .onChange(of: scenePhase) { previous, current in
+            if current == .background || (previous == .active && current != .active) {
+                finishOpening(animated: false)
             }
-            guard scenePhase == .active else { return }
-            if reduceMotion || voiceOver {
-                dismissLaunchOrbit()
+        }
+        .onChange(of: reduceMotion || voiceOver, initial: true) { _, needsStillOpening in
+            if needsStillOpening {
+                finishOpening(animated: false)
             }
         }
         .fullScreenCover(isPresented: $showsWelcomeGuide) {
@@ -59,57 +64,95 @@ struct CarbInRootView: View {
         }
     }
 
-    private func dismissLaunchOrbit() {
-        withAnimation(reduceMotion || voiceOver ? nil : .easeOut(duration: 0.18)) {
+    private func finishOpening(animated: Bool) {
+        guard showsLaunchOrbit else { return }
+        let animates = animated && !reduceMotion && !voiceOver
+        withAnimation(animates ? .easeOut(duration: 0.24) : nil) {
             showsLaunchOrbit = false
         }
-        guard !openingSettled else { return }
-        withAnimation(reduceMotion || voiceOver ? nil : .easeOut(duration: 0.46)) {
+        withAnimation(animates ? .easeOut(duration: 0.46) : nil) {
             openingSettled = true
         }
     }
 }
 
 private struct KitchenLaunchOrbit: View {
-    let onSkip: () -> Void
+    let onFinish: () -> Void
     @Environment(\.scenePhase) private var scenePhase
-
-    private let visibleDuration: Duration = .milliseconds(2500)
+    @EnvironmentObject private var localization: LocalizationStore
+    @State private var isCapturing = false
 
     var body: some View {
         GeometryReader { available in
-            let diameter = max(1, min(312, available.size.width - 64, available.size.height * 0.55))
+            let diameter = max(1, min(312, available.size.width - 64, available.size.height * 0.49))
+            let cardWidth = max(0, available.size.width - 40)
+            let cardHeight = available.size.height * 0.68
+
             ZStack {
                 CarbInTheme.canvas.ignoresSafeArea()
-                Rectangle()
-                    .fill(CarbInTheme.surface)
-                    .frame(width: max(0, available.size.width - 40), height: available.size.height * 0.64)
-                    .overlay {
-                        PixelCornerFrame(color: CarbInTheme.line, inset: 0, arm: 22, thickness: 3)
-                    }
+                    .onTapGesture(perform: onFinish)
                     .accessibilityHidden(true)
-                VStack(spacing: 30) {
-                    KitchenLoadingArtwork(diameter: diameter, secondsPerTurn: 2.4)
-                    Text("MealMirror")
-                        .font(CarbInTheme.brand(.largeTitle, size: 34))
-                        .foregroundStyle(CarbInTheme.ink)
+
+                VStack(spacing: 12) {
+                    ZStack {
+                        Rectangle()
+                            .fill(CarbInTheme.surface)
+                            .overlay {
+                                PixelCornerFrame(
+                                    color: isCapturing ? CarbInTheme.navy : CarbInTheme.line,
+                                    inset: isCapturing ? 12 : 0,
+                                    arm: 22,
+                                    thickness: 3
+                                )
+                            }
+                            .overlay {
+                                Rectangle()
+                                    .strokeBorder(CarbInTheme.line.opacity(0.36), lineWidth: 5)
+                                    .padding(6)
+                                    .opacity(isCapturing ? 1 : 0)
+                            }
+
+                        VStack(spacing: 14) {
+                            KitchenLoadingArtwork(diameter: diameter, secondsPerTurn: 3.8)
+                            Text("MealMirror")
+                                .font(CarbInTheme.brand(.largeTitle, size: 34))
+                                .foregroundStyle(CarbInTheme.ink)
+                        }
+                    }
+                    .frame(width: cardWidth, height: cardHeight)
+                    .scaleEffect(isCapturing ? 0.96 : 1)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onFinish)
+                    .accessibilityHidden(true)
+
+                    Button(action: onFinish) {
+                        Text(localization.text("Open MealMirror"))
+                            .font(CarbInTheme.reading(.body, size: 17, weight: .bold))
+                            .foregroundStyle(CarbInTheme.navy)
+                            .padding(.horizontal, 16)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("carbin.launch.open")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSkip)
-        .accessibilityHidden(true)
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            // Give the mounted orbit time to play before revealing Welcome.
             await Task.yield()
             do {
-                try await Task.sleep(for: visibleDuration)
+                try await Task.sleep(for: .milliseconds(2500))
+                // Frame the artwork like a photo without a full-screen flash.
+                withAnimation(.easeOut(duration: 0.16)) {
+                    isCapturing = true
+                }
+                try await Task.sleep(for: .milliseconds(220))
             } catch {
                 return
             }
-            onSkip()
+            onFinish()
         }
     }
 }

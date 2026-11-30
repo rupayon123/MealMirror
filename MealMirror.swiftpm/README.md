@@ -23,6 +23,6 @@ Label recognition can surface local text for checking. The entered serving and c
 
 ## Development and disclosure
 
-This is source candidate 1.0 (42). Build 41 includes the first interface preview. Build 42 adds the restored spinning opening and the fuller Welcome layout. The opening plays for about 2.5 seconds on a cold launch and can be dismissed by tapping. Exact-candidate native testing, physical offline and camera checks, and broader accessibility and language review remain open. The Challenge package uses English. The multilingual internal source contains draft translations that need review by fluent speakers.
+This is source candidate 1.0 (43). Build 43 slows the food orbit and uses a short camera-framing transition into the app. The orbit runs for about 2.5 seconds before the transition. Open MealMirror skips the animation. Exact-candidate native testing, physical offline and camera checks, and broader accessibility and language review remain open. The Challenge package uses English. The multilingual internal source contains draft translations that need review by fluent speakers.
 
 Before submission, review the exact package and confirm the published rules, eligibility, and asset rights. The applicant must review and understand the code, describe their individual contribution accurately, disclose AI assistance, and write the application answers personally. See [AI and asset disclosure](AI-AND-ASSET-DISCLOSURE.md).

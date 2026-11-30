@@ -27,8 +27,8 @@ MealMirror is designed for local use without an account or a developer server. T
 
 ## Testing status
 
-- **1.0 (41)** is available to the existing internal TestFlight group. It includes the first Pixel Kitchen interface preview.
-- **1.0 (42)** adds the restored spin and a fuller Welcome screen. Xcode built it for the iPhone Simulator. The combined photo-and-label engine passed four development cases on the Mac with outbound network access blocked for the test process. Full iPhone testing, offline camera use, and broader accessibility and translation review remain open.
+- **1.0 (43)** slows the launch orbit and uses a short camera-framing transition into the app. The Open MealMirror button skips the animation.
+- The combined photo-and-label engine passed four development cases on the Mac with outbound network access blocked for the test process. Full iPhone testing, offline camera use, and broader accessibility and translation review remain open.
 - MealMirror is in development for the Swift Student Challenge. It has no public app release or clinical validation.
 
 ## Project records

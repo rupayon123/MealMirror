@@ -20,7 +20,7 @@ let package = Package(
             bundleIdentifier: "com.mealmirror.swiftchallenge",
             teamIdentifier: "FE33NM88XX",
             displayVersion: "1.0",
-            bundleVersion: "42",
+            bundleVersion: "43",
             appIcon: .asset("AppIcon"),
             accentColor: .asset("AccentColor"),
             supportedDeviceFamilies: [
