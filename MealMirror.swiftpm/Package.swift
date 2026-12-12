@@ -18,7 +18,6 @@ let package = Package(
             name: "MealMirror",
             targets: ["AppModule"],
             bundleIdentifier: "com.mealmirror.swiftchallenge",
-            teamIdentifier: "FE33NM88XX",
             displayVersion: "1.0",
             bundleVersion: "43",
             appIcon: .asset("AppIcon"),

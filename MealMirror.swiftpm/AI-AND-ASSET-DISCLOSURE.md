@@ -1,5 +1,9 @@
 # AI and asset disclosure working record
 
+## December 12 app icon
+
+The revised iPhone and iPad icon was generated with OpenAI image generation using the existing MealMirror launch mark as a reference. It retains the original red and green letterforms and pot with ivory edging, curled steam and an indigo background.
+
 ## Pixel Kitchen interaction follow-up
 
 The UI designs and Front end Codex chats used the private design studies to

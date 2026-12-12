@@ -9,3 +9,15 @@ xcuserdata/
 *.xccheckout
 *.moved-aside
 graphify-out/
+
+# Local builds, signing materials and test artifacts
+.build/
+*.mobileprovision
+*.p8
+*.p12
+*.xcarchive/
+*.xcresult/
+*.ipa
+*.dSYM/
+*.xcuserdatad/
+*.zip

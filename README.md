@@ -1,6 +1,10 @@
 # MealMirror
 
+<img src="MealMirror.swiftpm/Assets/Brand.xcassets/AppIcon.appiconset/AppIcon-iPhone-60@3x.png" alt="A steaming curry pot above two pixel Ms" width="110" align="right">
+
 MealMirror is a SwiftUI app for iPhone and iPad that helps people with Type 1 diabetes review carbohydrates in the meals they choose. Start with a photo, check the food names, and record amounts from a package label or another source you trust. Pixel Kitchen uses a spinning food orbit on launch and a full-width place setting on Welcome, with the original pot and plainly labeled actions.
+
+[Explore the build 58 source](https://github.com/rupayon123/MealMirror/tree/review/build-58). It adds food markers, a one-slice label exercise and optional practice points. The new code is available for review while native testing is paused. The main branch keeps the earlier app flow with the refreshed icon.
 
 ## Welcome
 
@@ -9,11 +13,11 @@ MealMirror is a SwiftUI app for iPhone and iPad that helps people with Type 1 di
   <img src="docs/screenshots/welcome-dark.png" width="260" alt="MealMirror Welcome in dark mode with the same layout and actions">
 </p>
 
-The iPhone 17 Pro Max Simulator captures show the Welcome screen after the opening animation.
+These earlier iPhone 17 Pro Max Simulator captures show the Welcome screen after the opening animation.
 
 ## Try MealMirror
 
-Open [`MealMirror.swiftpm`](MealMirror.swiftpm) in Xcode 27.2 and run it on an iPhone or iPad simulator. The app’s minimum deployment target is iOS 17.
+Open [`MealMirror.swiftpm`](MealMirror.swiftpm) in Xcode 27.2 and run it on an iPhone or iPad simulator. The app’s minimum deployment target is iOS 17. For a device build, select your own signing team and a unique bundle identifier.
 
 1. Choose **Take a photo** or **Choose from Photos**. Use up to three views of the same meal. From Home, you can also choose **Describe a meal** or try a bundled **Practice** example.
 2. Check the suggested names and correct anything you can identify. You can add a separate nutrition-label photo or work from a label alone. OCR can show text for you to read. Check the carbohydrate grams and serving yourself before entering an amount.
@@ -30,6 +34,10 @@ MealMirror is designed for local use without an account or a developer server. T
 - **1.0 (43)** slows the launch orbit and uses a short camera-framing transition into the app. The Open MealMirror button skips the animation.
 - The combined photo-and-label engine passed four development cases on the Mac with outbound network access blocked for the test process. Full iPhone testing, offline camera use, and broader accessibility and translation review remain open.
 - MealMirror is in development for the Swift Student Challenge. It has no public app release or clinical validation.
+
+## License
+
+MealMirror’s original Swift and test code is available under the [MIT License](LICENSE). Keep the copyright and license notice with copies. The name, app icon, artwork and standalone media are outside the code license. See [asset credits and license scope](NOTICES.md) before distributing a fork.
 
 ## Project records
 
