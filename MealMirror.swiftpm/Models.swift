@@ -68,6 +68,8 @@ struct MealAnalysis: Hashable {
     var photoAI: PhotoAIStatus = .notRun
     private(set) var checkedItems: [CheckedMealItem] = []
     var labelEvidence: LabelEvidence? = nil
+    // A bundled photo exercise uses live inspection but never becomes a saved meal.
+    var isBundledSample = false
 
     init(title: String, description: String, source: MealInputSource, components: [MealComponent],
          referenceItemPresent: Bool, visionStatus: VisionStatus, labelTextStatus: LabelTextStatus,
@@ -81,6 +83,7 @@ struct MealAnalysis: Hashable {
     var checkedCarbohydrateTotal: Decimal? { CheckedAmountTotals.total(checkedItems) }
 
     mutating func addCheckedItem(_ item: CheckedMealItem) throws {
+        if let issue = item.missingEvidence { throw issue }
         guard !checkedItems.contains(where: { $0.id == item.id }) else { throw CheckedAmountError.duplicateItem }
         checkedItems.append(item)
     }
@@ -257,6 +260,7 @@ struct SavedReview: Codable, Hashable, Identifiable {
     // cannot establish that every amount passed the checked-entry flow.
     var historicalAmountNeedsRecheck: Bool {
         source == nil || (source != .demo && (!items.isEmpty || checkedItems.isEmpty))
+            || checkedItems.contains { $0.missingEvidence != nil }
     }
 
     init(
@@ -343,7 +347,7 @@ enum LocalReviewStore {
 
     /// Reuse reviewID across retries for one save intent. A changed payload needs a new intent.
     static func save(analysis: MealAnalysis, reviewID: UUID = UUID()) -> Bool {
-        guard let range = analysis.overallRange else { return false }
+        guard !analysis.isBundledSample, let range = analysis.overallRange else { return false }
         let trimmedDescription = analysis.description.trimmingCharacters(in: .whitespacesAndNewlines)
         let mealName: String
         let mealNameTreatment: MealTextTreatment

@@ -15,6 +15,9 @@ struct SettingsView: View {
             CountertopBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    sectionHeading("Appearance")
+                    KitchenAppearancePicker()
+
                     sectionHeading("Learn")
                     VStack(spacing: 0) {
                         actionRow("How MealMirror works", icon: .info, identifier: "carbin.settings.how", action: onHowItWorks)

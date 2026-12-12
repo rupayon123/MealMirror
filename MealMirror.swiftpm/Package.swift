@@ -19,7 +19,7 @@ let package = Package(
             targets: ["AppModule"],
             bundleIdentifier: "com.mealmirror.swiftchallenge",
             displayVersion: "1.0",
-            bundleVersion: "43",
+            bundleVersion: "58",
             appIcon: .asset("AppIcon"),
             accentColor: .asset("AccentColor"),
             supportedDeviceFamilies: [
@@ -46,6 +46,8 @@ let package = Package(
             path: ".",
             exclude: ["AI-AND-ASSET-DISCLOSURE.md", "MealCore", "NavigationCore", "OnboardingCore", "README.md"],
             resources: [
+                .copy("Assets/KitchenShutter.wav"),
+                .copy("Assets/KitchenPop.wav"),
                 .copy("Assets/biryani-demo.png"),
                 .copy("Assets/grain-bowl-demo.png"),
                 .copy("Assets/breakfast-demo.png"),

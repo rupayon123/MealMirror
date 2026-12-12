@@ -39,6 +39,23 @@ public enum ServingDecimalParser {
     }
 }
 
+public enum CheckedAmountText {
+    /// Joiners and combining marks may accompany a visible base in any script.
+    public static func hasVisibleContent(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            let properties = scalar.properties
+            guard !properties.isDefaultIgnorableCodePoint, scalar.value != 0x2800 else { return false }
+            switch properties.generalCategory {
+            case .control, .format, .unassigned, .spaceSeparator, .lineSeparator, .paragraphSeparator,
+                 .nonspacingMark, .enclosingMark, .spacingMark:
+                return false
+            default:
+                return true
+            }
+        }
+    }
+}
+
 public struct CheckedMealItem: Identifiable, Codable, Hashable, Sendable {
     public let id: UUID
     public let name: String
@@ -53,7 +70,21 @@ public struct CheckedMealItem: Identifiable, Codable, Hashable, Sendable {
         guard !name.isEmpty, name.count <= 120 else { throw CheckedAmountError.invalidName }
         guard !detail.isEmpty, detail.count <= 240 else { throw CheckedAmountError.missingSource }
         self.id = id; self.name = name; self.source = source; self.sourceDetail = detail; self.basis = basis
-        carbohydrateGrams = try Self.calculate(basis)
+        carbohydrateGrams = try Self.storedAmount(basis)
+    }
+
+    /// Previous versions allowed invisible text. Keep its original value readable in History.
+    public var missingEvidence: CheckedAmountError? {
+        if !CheckedAmountText.hasVisibleContent(name) { return .invalidName }
+        if !CheckedAmountText.hasVisibleContent(sourceDetail) { return .missingSource }
+        return Self.hasVisibleServingDescription(basis) ? nil : .invalidBasis
+    }
+
+    private static func hasVisibleServingDescription(_ basis: CheckedAmountBasis) -> Bool {
+        if case let .sameServing(_, description, _) = basis {
+            return CheckedAmountText.hasVisibleContent(description)
+        }
+        return true
     }
 
     private static func valid(_ value: Decimal, max: Decimal) -> Bool {
@@ -61,6 +92,11 @@ public struct CheckedMealItem: Identifiable, Codable, Hashable, Sendable {
     }
 
     public static func calculate(_ basis: CheckedAmountBasis) throws -> Decimal {
+        guard hasVisibleServingDescription(basis) else { throw CheckedAmountError.invalidBasis }
+        return try storedAmount(basis)
+    }
+
+    private static func storedAmount(_ basis: CheckedAmountBasis) throws -> Decimal {
         switch basis {
         case let .finalAmount(grams):
             guard valid(grams, max: 500) else { throw CheckedAmountError.amountOutOfBounds }
@@ -108,10 +144,36 @@ public struct CheckedAmountDraft: Sendable {
     }
     public mutating func confirm() throws {
         confirmation = nil
-        confirmation = try CheckedMealItem(id: id, name: name, source: source, sourceDetail: sourceDetail, basis: basis)
+        let item = try CheckedMealItem(id: id, name: name, source: source, sourceDetail: sourceDetail, basis: basis)
+        if let issue = item.missingEvidence { throw issue }
+        confirmation = item
     }
     public func checkedItem() throws -> CheckedMealItem {
         guard let confirmation else { throw CheckedAmountError.unconfirmed }
         return confirmation
+    }
+}
+
+/// Regional formatting and strict parsing for a checked amount.
+public struct CheckedAmountNumberFormat: Sendable {
+    private let locale: Locale
+
+    public init(locale: Locale = .current) {
+        self.locale = locale
+    }
+
+    public func parse(_ text: String) -> Decimal? {
+        ServingDecimalParser.parse(text, locale: locale)
+    }
+
+    public func string(_ amount: Decimal) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.maximumFractionDigits = 38
+        let number = NSDecimalNumber(decimal: amount)
+        return formatter.string(from: number)
+            ?? number.stringValue.replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".")
     }
 }

@@ -201,6 +201,7 @@ struct LanguagePickerMenu: View {
 
     var accessibilityIdentifier: String
     var showsCurrentLanguage = false
+    var iconOnly = false
 
     var body: some View {
         Menu {
@@ -211,7 +212,11 @@ struct LanguagePickerMenu: View {
             }
         } label: {
             Group {
-                if showsCurrentLanguage && dynamicTypeSize.isAccessibilitySize {
+                if iconOnly {
+                    Image(systemName: "globe")
+                        .font(.system(size: 23, weight: .semibold))
+                        .accessibilityLabel(localization.text("Language"))
+                } else if showsCurrentLanguage && dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 4) {
                         languageTitle
                         currentLanguageName

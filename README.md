@@ -2,26 +2,24 @@
 
 <img src="MealMirror.swiftpm/Assets/Brand.xcassets/AppIcon.appiconset/AppIcon-iPhone-60@3x.png" alt="A steaming curry pot above two pixel Ms" width="110" align="right">
 
-MealMirror is a SwiftUI app for iPhone and iPad that helps people with Type 1 diabetes review carbohydrates in the meals they choose. Start with a photo, check the food names, and record amounts from a package label or another source you trust. Pixel Kitchen uses a spinning food orbit on launch and a full-width place setting on Welcome, with the original pot and plainly labeled actions.
+MealMirror is a SwiftUI app for iPhone and iPad that helps people with Type 1 diabetes review carbohydrates in the meals they choose. Start with a photo, check the food names, and record amounts from a package label or another source you trust.
 
-[Explore the build 58 source](https://github.com/rupayon123/MealMirror/tree/review/build-58). It adds food markers, a one-slice label exercise and optional practice points. The new code is available for review while native testing is paused. The main branch keeps the earlier app flow with the refreshed icon.
+## Start with a practice meal
 
-## Welcome
+Choose **Try a practice meal** and open the breakfast example. Point out a food, try **Mark all**, then undo the last change. In the one-slice exercise, read the fictional toast label, enter the carb grams and confirm. This exercise leaves personal History empty.
 
-<p>
-  <img src="docs/screenshots/welcome-light.png" width="260" alt="MealMirror Welcome in light mode, with the pot on an illustrated place setting and clearly labeled photo and practice actions">
-  <img src="docs/screenshots/welcome-dark.png" width="260" alt="MealMirror Welcome in dark mode with the same layout and actions">
-</p>
+Practice points are optional. Finding a serving size, checking a label and comparing portions each earn five points once. You can unlock two plate designs. Every food and portion is welcome. The app never scores what you eat or your glucose. Only enable **Remember my points here** if you want to keep the skills and plate on this device.
 
-These earlier iPhone 17 Pro Max Simulator captures show the Welcome screen after the opening animation.
+## Review your own meal
 
-## Try MealMirror
+1. Take a photo, choose one from Photos, or type a food name. You can use up to three views of the same meal.
+2. Tap **Point out foods**. Tap a spot to name it, or add a name without placing a mark. You can edit a label, undo a change or leave a name without a number.
+3. Read the package or another trusted source. You can attach a separate label photo for reference. Check the serving and the carbohydrate amount before you confirm it.
+4. Review the foods with checked amounts. Only these items contribute to the total. Save if you want to revisit the review. Photos, pin positions and scanned text stay out of History.
 
-Open [`MealMirror.swiftpm`](MealMirror.swiftpm) in Xcode 27.2 and run it on an iPhone or iPad simulator. The app’s minimum deployment target is iOS 17. For a device build, select your own signing team and a unique bundle identifier.
+## Run the project
 
-1. Choose **Take a photo** or **Choose from Photos**. Use up to three views of the same meal. From Home, you can also choose **Describe a meal** or try a bundled **Practice** example.
-2. Check the suggested names and correct anything you can identify. You can add a separate nutrition-label photo or work from a label alone. OCR can show text for you to read. Check the carbohydrate grams and serving yourself before entering an amount.
-3. Review the amounts and their sources, then choose whether to save. History keeps the review on the device and leaves out photos and scanned label text. Use **Resume meal** on Home to return to an unfinished review during the same session.
+Open [MealMirror.swiftpm](MealMirror.swiftpm) with Xcode 27.2 on a Mac and choose an iPhone or iPad simulator. The deployment target is iOS 17. No server, API key or remote Swift package is required. For a personal device, use your own development team and a unique bundle identifier. The public package omits the development team setting.
 
 ## What the app can tell you
 
@@ -29,11 +27,27 @@ Photo suggestions are tentative. A picture cannot establish hidden ingredients, 
 
 MealMirror is designed for local use without an account or a developer server. The optional Apple Intelligence image path requires iOS 27, eligible hardware, a ready on-device model, and a supported language. You can also describe a meal and enter checked amounts yourself. Photos stored only in iCloud may need to download before you can use them offline.
 
+## Local checks
+
+Run [the practice checks](checks/practice/README.md) from the repository root with Xcode and Python 3 installed.
+
+```sh
+bash checks/practice/run.sh
+python3 scripts/audit-localizations.py
+```
+
 ## Testing status
 
-- **1.0 (43)** slows the launch orbit and uses a short camera-framing transition into the app. The Open MealMirror button skips the animation.
-- The combined photo-and-label engine passed four development cases on the Mac with outbound network access blocked for the test process. Full iPhone testing, offline camera use, and broader accessibility and translation review remain open.
-- MealMirror is in development for the Swift Student Challenge. It has no public app release or clinical validation.
+**1.0 (58)** is source for review. The signed archive and iPhone and iPad walkthroughs are pending. This branch does not distribute an app. Mac host tests passed 155 checks for practice progress, markers, undo and name handling. A separate test checked amount confirmation and saved evidence. These checks do not measure recognition accuracy or establish clinical validity. The app does not include the experimental training weights.
+
+The English Swift Student Challenge candidate is maintained separately. The developer is responsible for the individual submission and written responses. See [AI and asset disclosures](MealMirror.swiftpm/AI-AND-ASSET-DISCLOSURE.md). Older records below describe specific builds. The historical archive in the repository does not represent the current source.
+
+## Welcome in an earlier build
+
+<p>
+  <img src="docs/screenshots/welcome-light.png" width="260" alt="Earlier Welcome in light mode on the iPhone 17 Pro Max simulator">
+  <img src="docs/screenshots/welcome-dark.png" width="260" alt="Earlier Welcome in dark mode on the iPhone 17 Pro Max simulator">
+</p>
 
 ## License
 

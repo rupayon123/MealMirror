@@ -36,6 +36,7 @@ actor BundledDishRecognizer {
         case .uninitialized, .invalid: return .photo(.unavailable(.failed, source: .mealMirror))
         case let .ready(model, contract):
             guard (1...3).contains(photoCount), inputs.count == photoCount else { return .photo(.unavailable(.failed, source: .mealMirror)) }
+            var views: [[Double]] = []
             for input in inputs {
                 guard !Task.isCancelled else { return .photo(.unavailable(.cancelled, source: .mealMirror)) }
                 do {
@@ -59,14 +60,14 @@ actor BundledDishRecognizer {
                     }
                     let values = (0..<contract.labels.count).map { logits[[0, NSNumber(value: $0)]].doubleValue }
                     guard values.allSatisfy(\.isFinite) else { return .photo(.unavailable(.failed, source: .mealMirror)) }
-                    if let name = contract.selectedName(logits: values) {
-                        return .photo(.inspected(names: [name], photoCount: photoCount, source: .mealMirror))
-                    }
+                    views.append(values)
                 } catch {
                     return .photo(.unavailable(.failed, source: .mealMirror))
                 }
             }
-            return .photo(.inspected(names: [], photoCount: photoCount, source: .mealMirror))
+            guard !Task.isCancelled else { return .photo(.unavailable(.cancelled, source: .mealMirror)) }
+            let names = contract.agreedNames(views: views)
+            return .photo(.inspected(names: names, photoCount: photoCount, source: .mealMirror))
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import MealCore
 
 /// This manifest accompanies only a separately accepted, calibrated visual-name model.
 struct DishModelContract: Decodable, Sendable {
@@ -25,6 +26,17 @@ struct DishModelContract: Decodable, Sendable {
         Set(labels.map { $0.precomposedStringWithCanonicalMapping.lowercased() }).count == labels.count &&
         thresholds.allSatisfy { $0.isFinite && $0 > 0 && $0 < 1 } &&
         minimumMargin.isFinite && minimumMargin > 0 && minimumMargin < 1
+    }
+
+    /// All images show the same meal. Never let the first confident frame
+    /// mask a competing name, or treat several angles as extra servings.
+    /// This conservative rule must be evaluated with the release thresholds.
+    func agreedNames(views: [[Double]]) -> [String] {
+        guard (1...3).contains(views.count), isWellFormed,
+              views.allSatisfy({ $0.count == labels.count && $0.allSatisfy(\.isFinite) }) else { return [] }
+        let votes = views.compactMap { selectedName(logits: $0) }
+        guard votes.count > views.count / 2, Set(votes).count == 1 else { return [] }
+        return PhotoNamePolicy.names(from: votes, visibleFood: true)
     }
 
     /// Independent sigmoids allow dishes on mixed plates. Return a single reviewed

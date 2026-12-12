@@ -5,6 +5,7 @@ import MealCore
 import NavigationCore
 
 private enum InitialPhotoSource {
+    case name
     case none
     case camera
     case library
@@ -19,6 +20,8 @@ private struct MealPhoto: Identifiable {
     let id = UUID()
     let image: UIImage
     let role: MealPhotoRole
+    var isBundledSample = false
+    var pins: [MealPin] = []
 }
 
 /// Retain the exact inputs of the existing review; never infer item identity
@@ -35,6 +38,7 @@ private struct ReviewInputSnapshot {
         meal.id == other.meal.id && description == other.description
             && referenceItemPresent == other.referenceItemPresent && source == other.source
             && photos.map(\.id) == other.photos.map(\.id)
+            && photos.map(\.pins) == other.photos.map(\.pins)
     }
 }
 
@@ -108,6 +112,7 @@ private struct ReviewSaveIntent {
 }
 
 enum InitialMealEntry: Equatable {
+    case name
     case home
     case camera
     case library
@@ -121,8 +126,9 @@ struct ContentView: View {
         self.onReplayOnboarding = onReplayOnboarding
         _navigation = State(initialValue: AppNavigationState(path: initialEntry == .home ? [] : [.addMeal]))
         _startsWithPractice = State(initialValue: initialEntry == .practice)
-        _showsPhotoInput = State(initialValue: initialEntry != .practice)
+        _showsPhotoInput = State(initialValue: initialEntry != .practice && initialEntry != .name)
         switch initialEntry {
+        case .name: _initialPhotoSource = State(initialValue: .name)
         case .camera: _initialPhotoSource = State(initialValue: .camera)
         case .library: _initialPhotoSource = State(initialValue: .library)
         case .home, .practice: _initialPhotoSource = State(initialValue: .none)
@@ -158,6 +164,7 @@ struct ContentView: View {
         NavigationStack(path: $navigation.path) {
             HomeView(
                 onStart: { beginMealReview(photoSource: .none, prefersDescription: true) },
+                onName: { beginMealReview(photoSource: .name, prefersDescription: true) },
                 onCamera: { beginMealReview(photoSource: .camera) },
                 onLibrary: { beginMealReview(photoSource: .library) },
                 onPractice: openPractice,
@@ -184,12 +191,22 @@ struct ContentView: View {
                         onInitialPhotoSourceConsumed: { initialPhotoSource = .none },
                         hasExistingReview: reviewInputSnapshot != nil,
                         onKeepExistingReview: keepExistingReview,
+                        onPracticeHome: resetExperience,
                         onSelectMeal: selectMeal,
-                        onAnalyze: { newAnalysis in
+                        onAnalyze: { result, typedName in
+                            var newAnalysis = result
+                            newAnalysis.isBundledSample = mealPhotos.contains { $0.isBundledSample }
                             analysis = newAnalysis
                             reviewSaveIntent = ReviewSaveIntent()
                             reviewSaveIntent.observe(ReviewSavePayload(newAnalysis))
-                            photoNameReview = PhotoNameReview()
+                            // Only explicit, temporary names cross this boundary.
+                            // Neither positions nor names become checked amounts.
+                            var names = PhotoNameReview()
+                            if let typedName { try? names.addUserFood(typedName) }
+                            for photo in mealPhotos where photo.role == .food && !photo.isBundledSample {
+                                for pin in photo.pins { try? names.addUserFood(pin.name) }
+                            }
+                            photoNameReview = names
                             savedSessionReview = nil
                             reviewInputSnapshot = currentReviewInputs
                             navigation.showEstimate()
@@ -203,6 +220,7 @@ struct ContentView: View {
                         selectedPhoto: mealPhotos.first(where: { $0.role == .food })?.image,
                         labelImage: mealPhotos.first(where: { $0.role == .label })?.image,
                         onReview: {
+                            guard !analysis.isBundledSample else { return }
                             reviewSaveIntent.observe(ReviewSavePayload(analysis))
                             navigation.showFinalReview()
                         },
@@ -410,6 +428,7 @@ private enum HistoryState {
 
 private struct HomeView: View {
     let onStart: () -> Void
+    let onName: () -> Void
     let onCamera: () -> Void
     let onLibrary: () -> Void
     let onPractice: () -> Void
@@ -435,7 +454,7 @@ private struct HomeView: View {
                 } else {
                     homeHero
                 }
-                if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+                if horizontalSizeClass == .regular && dynamicTypeSize <= .large {
                     HStack(alignment: .top, spacing: 16) {
                         mealActions
                         supportTickets
@@ -445,15 +464,8 @@ private struct HomeView: View {
                     supportTickets
                 }
 
-                Label {
-                    Text("MealMirror does not recommend insulin doses, corrections, or treatment decisions.")
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    PixelKitchenIcon(kind: .medical).frame(width: 22, height: 22)
-                }
-                .font(CarbInTheme.reading(.footnote, size: 14))
-                .foregroundStyle(CarbInTheme.mutedInk)
-                .padding(.top, 4)
+                KitchenPhotoGuidance()
+                    .foregroundStyle(CarbInTheme.ink)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -461,44 +473,33 @@ private struct HomeView: View {
     }
 
     private var homeHero: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("What’s on your plate?")
-                        .font(CarbInTheme.display(.title1, size: 28))
-                        .foregroundStyle(CarbInTheme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    if !dynamicTypeSize.isAccessibilitySize {
-                        Text("Start with a photo or a few words. Add context when a picture leaves questions.")
-                            .font(CarbInTheme.reading(.body, size: 16))
-                            .foregroundStyle(CarbInTheme.mutedInk)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !dynamicTypeSize.isAccessibilitySize {
-                    Image("MMObject_camera")
+        let cameraAvailable = CameraAccess.isAvailable
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                Text("What’s on your plate?")
+                    .font(CarbInTheme.reading(.largeTitle, size: 31, weight: .bold))
+                    .foregroundStyle(CarbInTheme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                if dynamicTypeSize <= .xLarge {
+                    Image(cameraAvailable ? "MMObject_camera" : "MMObject_photos")
                         .resizable().interpolation(.none).scaledToFit()
-                        .padding(6)
-                        .frame(width: 74, height: 74)
-                        .overlay { PixelCornerFrame(color: CarbInTheme.navy, inset: 1, arm: 10, thickness: 2) }
+                        .padding(10)
+                        .frame(width: 104, height: 104)
+                        .background(CarbInTheme.butter, in: Circle())
+                        .rotationEffect(.degrees(-8))
                         .accessibilityHidden(true)
                 }
             }
-            if CameraAccess.isAvailable {
+            if cameraAvailable {
                 cameraAction.buttonStyle(PrimaryActionStyle())
             } else {
                 libraryAction.buttonStyle(PrimaryActionStyle())
             }
         }
-        .padding(16)
-        .background(CarbInTheme.surface, in: PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.panel))
-        .overlay(alignment: .topLeading) {
-            Rectangle().fill(CarbInTheme.tomato).frame(width: 36, height: 4)
-                .padding(.leading, 16)
-                .accessibilityHidden(true)
-        }
+        .padding(18)
+        .background(CarbInTheme.surface, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
     }
 
     private var unsavedMealTicket: some View {
@@ -534,20 +535,26 @@ private struct HomeView: View {
             VStack(spacing: 0) {
                 if hasUnsavedMeal && CameraAccess.isAvailable {
                     cameraAction
-                    Divider()
+                    Divider().padding(.leading, 52)
                 }
                 if hasUnsavedMeal || CameraAccess.isAvailable {
                     libraryAction
-                    Divider()
+                    Divider().padding(.leading, 52)
                 }
+                homeAction("Type a food name", kind: .details, action: onName)
+                    .accessibilityIdentifier("carbin.home.name")
+                Divider().padding(.leading, 52)
                 homeAction("Describe a meal", kind: .details, action: onStart)
                     .accessibilityIdentifier("carbin.home.estimate")
-                Divider()
-                homeAction("Try a practice meal", kind: .replay, action: onPractice)
-                    .accessibilityIdentifier("carbin.home.practice")
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 6)
+            .foregroundStyle(CarbInTheme.ink)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(CarbInTheme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+
+            KitchenPracticeButton(action: onPractice)
+                .accessibilityIdentifier("carbin.home.practice")
         }
     }
 
@@ -562,13 +569,23 @@ private struct HomeView: View {
     }
 
     private func homeAction(_ title: LocalizedStringKey, kind: PixelKitchenIconKind, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            PixelKitchenActionLabel(title: title, kind: kind)
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .contentShape(Rectangle())
+        let primary = !hasUnsavedMeal && kind == (CameraAccess.isAvailable ? .camera : .photos)
+        return Button(action: action) {
+            HStack(spacing: 12) {
+                PixelKitchenActionLabel(title: title, kind: kind)
+                    .font(CarbInTheme.reading(.headline, size: primary ? 17 : 18, weight: .bold))
+                if !primary {
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.forward")
+                        .font(.body.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: primary ? 36 : 52,
+                   alignment: primary && !dynamicTypeSize.isAccessibilitySize ? .center : .leading)
+            .padding(.horizontal, primary ? 0 : 8)
+            .padding(.vertical, primary ? 0 : 4)
+            .contentShape(Rectangle())
         }
     }
 
@@ -590,7 +607,7 @@ private struct HomeView: View {
                 .padding(.bottom, 12)
             }
         }
-        .background(CarbInTheme.ticket, in: PixelRoundedRectangle(cornerRadius: PixelSurfaceTier.field))
+        .background(CarbInTheme.ticket, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private var howItWorksTicket: some View {
@@ -599,15 +616,16 @@ private struct HomeView: View {
                 PixelKitchenIconBadge(kind: .info, size: 32)
                     .accessibilityHidden(true)
                 Text("How it works")
-                    .font(CarbInTheme.display(.headline, size: 18))
+                    .font(CarbInTheme.reading(.headline, size: 18, weight: .bold))
                     .foregroundStyle(CarbInTheme.ink)
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.forward")
                     .foregroundStyle(CarbInTheme.ink)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: 54)
-            .padding(14)
+            .frame(minHeight: 48)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -621,7 +639,7 @@ private struct HomeView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Local review history")
-                        .font(CarbInTheme.display(.headline, size: 18))
+                        .font(CarbInTheme.reading(.headline, size: 18, weight: .bold))
                         .foregroundStyle(CarbInTheme.ink)
                     if let historySummary {
                         Text(historySummary)
@@ -635,8 +653,9 @@ private struct HomeView: View {
                     .foregroundStyle(CarbInTheme.ink)
                     .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -662,47 +681,46 @@ private struct AppHeader: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            brand
-                .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .center, spacing: 12) {
+            brand.frame(maxWidth: .infinity, alignment: .leading)
+            tools.fixedSize()
+        }
+    }
+
+    private var tools: some View {
+        HStack(spacing: 10) {
+            KitchenAppearanceMenu(identifier: "carbin.home.appearance")
             settingsButton
         }
     }
 
     private var brand: some View {
         HStack(spacing: 12) {
-            KitchenOpeningMark()
-                .frame(width: 60, height: 60)
+            PorcelainPlate(markFraction: 0.74)
+                .frame(width: 56, height: 56)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 0) {
-                Text("MealMirror")
-                    .font(dynamicTypeSize.isAccessibilitySize
-                        ? CarbInTheme.brand(.headline, size: 16)
-                        : CarbInTheme.brand(.title2, size: 22))
-                    .foregroundStyle(CarbInTheme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-            }
+            Text("MealMirror")
+                .font(dynamicTypeSize.isAccessibilitySize
+                    ? CarbInTheme.brand(.headline, size: 16)
+                    : CarbInTheme.brand(.title2, size: 25))
+                .foregroundStyle(CarbInTheme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .layoutPriority(1)
         }
     }
 
     private var settingsButton: some View {
         Button(action: onSettings) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    PixelKitchenIconBadge(kind: .settings, size: 44)
-                    Text("Settings")
-                        .font(CarbInTheme.display(.subheadline, size: 15))
-                }
-                PixelKitchenIconBadge(kind: .settings)
-                    .frame(width: 44, height: 44)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            PixelKitchenIcon(kind: .settings)
+                .frame(width: 25, height: 25)
+                .frame(width: 46, height: 46)
+                .background(CarbInTheme.ticket, in: Circle())
+                .overlay { Circle().strokeBorder(CarbInTheme.ink, lineWidth: 1.5) }
+                .contentShape(Circle())
         }
-        .foregroundStyle(CarbInTheme.moss)
+        .buttonStyle(.plain)
         .accessibilityLabel(localization.text("Settings, language, privacy, and safety"))
         .accessibilityIdentifier("carbin.home.settings")
     }
@@ -734,8 +752,13 @@ private struct AddMealView: View {
     let onInitialPhotoSourceConsumed: () -> Void
     let hasExistingReview: Bool
     let onKeepExistingReview: () -> Void
+    let onPracticeHome: () -> Void
     let onSelectMeal: (DemoMeal) -> Void
-    let onAnalyze: (MealAnalysis) -> Void
+    let onAnalyze: (MealAnalysis, String?) -> Void
+    @State private var pinTarget: MealPhoto?
+    @State private var quickName = false
+    @State private var typedName: String?
+    @State private var openAmountAfterName = false
 
     @State private var foodPickerItems: [PhotosPickerItem] = []
     @State private var labelPickerItems: [PhotosPickerItem] = []
@@ -751,8 +774,10 @@ private struct AddMealView: View {
     @State private var showMealDetails = false
     @AccessibilityFocusState private var focusedPhotoSection: MealPhotoRole?
     @AccessibilityFocusState private var practiceHeadingFocused: Bool
+    @AccessibilityFocusState private var sampleHeadingFocused: Bool
+    @State private var sampleImageUnavailable = false
     @State private var showAdditionalPhotos = false
-    @State private var showCheckedEntry = false
+    @State private var checkedEntryRequest: ManualEntryRequest?
     @State private var pendingCheckedAnalysis: MealAnalysis?
     @State private var showLabelInspection = false
     @State private var cameraRole: MealPhotoRole = .food
@@ -760,7 +785,7 @@ private struct AddMealView: View {
     @State private var analysisTask: Task<Void, Never>?
     @State private var analysisRunID = UUID()
     private enum ReviewReplacementAction {
-        case analyze, checkedEntry, practice(DemoMeal)
+        case analyze, checkedEntry, namedAmount(MealPin), practice(DemoMeal)
     }
     @State private var pendingReviewReplacement: ReviewReplacementAction?
     @State private var showReviewReplacementAlert = false
@@ -775,18 +800,39 @@ private struct AddMealView: View {
     private var labelPhoto: MealPhoto? { mealPhotos.first { $0.role == .label } }
     private var selectedPhoto: UIImage? { foodPhotos.first?.image }
     private var remainingFoodSlots: Int { max(0, 3 - foodPhotos.count) }
+    private var bundledSample: MealPhoto? { mealPhotos.first { $0.isBundledSample } }
+
+    private var canStartBundledSample: Bool {
+        initialPhotoSource == .none && !hasExistingReview && inputSource == .manual
+            && mealPhotos.isEmpty && !referenceItemPresent
+            && mealDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !isPreparingPhoto && !isAnalyzing && !showCamera && !showPhotoPicker && !showLabelPicker
+    }
 
     private var entryScaffold: some View {
         ScrollViewReader { reader in
             ScreenScroll(maxWidth: 1080) {
-                entryContent(reader)
+                if showsPracticeFirst && canStartBundledSample {
+                    PracticeLanding(sampleInspector: startBundledSample, home: onPracticeHome) { meal, adjusted in
+                        onSelectMeal(meal)
+                        onAnalyze(adjusted, nil)
+                    }
+                } else {
+                    entryContent(reader)
+                }
+            }
+            .onChange(of: bundledSample?.id) { _, id in
+                guard let id else { return }
+                reader.scrollTo(id, anchor: .top)
+                sampleHeadingFocused = true
             }
         }
         .accessibilityHidden(isAnalyzing)
         .overlay {
             if isAnalyzing {
                 GeometryReader { geometry in
-                    let diameter = min(dynamicTypeSize.isAccessibilitySize ? 210 : 286, geometry.size.width - 48)
+                    let artworkLimit: CGFloat = dynamicTypeSize.isAccessibilitySize ? 210 : 286
+                    let diameter = max(1, min(artworkLimit, geometry.size.width - 48, geometry.size.height * 0.45))
                     ScrollView {
                         VStack(spacing: 17) {
                             Text(localization.text("Inspecting on this device…"))
@@ -794,10 +840,7 @@ private struct AddMealView: View {
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(CarbInTheme.ink)
                                 .accessibilityAddTraits(.isHeader)
-                            Button(localization.text("Cancel"), action: cancelPendingAnalysis)
-                                .buttonStyle(SecondaryActionStyle())
-                                .accessibilityHint(localization.text("Keep editing"))
-                                .accessibilityIdentifier("carbin.meal.cancelAnalysis")
+                                .accessibilityIdentifier("carbin.meal.analysisProgress")
                             KitchenLoadingArtwork(diameter: diameter)
                                 .accessibilityHidden(true)
                             Text(localization.text("A clearer view of your meal"))
@@ -805,9 +848,20 @@ private struct AddMealView: View {
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(CarbInTheme.ink)
                         }
-                        .padding(20)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 24)
                         .frame(maxWidth: .infinity)
-                        .frame(minHeight: geometry.size.height)
+                    }
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        Button(localization.text("Cancel"), action: cancelPendingAnalysis)
+                            .buttonStyle(SecondaryActionStyle())
+                            .accessibilityHint(localization.text("Keep editing"))
+                            .accessibilityIdentifier("carbin.meal.cancelAnalysis")
+                            .frame(maxWidth: 460)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 14)
+                            .background(CarbInTheme.loadingCanvas)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -816,7 +870,7 @@ private struct AddMealView: View {
                 .accessibilityElement(children: .contain)
             }
         }
-        .kitchenNavigationTitle("Add a meal")
+        .kitchenNavigationTitle(showsPracticeFirst && canStartBundledSample ? "Practice meals" : "Add a meal")
         .photosPicker(
             isPresented: $showPhotoPicker,
             selection: $foodPickerItems,
@@ -868,8 +922,36 @@ private struct AddMealView: View {
         }
     }
 
-    var body: some View {
+    private var mealEntry: some View {
         entryWithObservers
+        .sheet(item: $pinTarget) { photo in
+            PhotoPinsView(image: photo.image, sample: nil, pins: Binding(
+                get: { mealPhotos.first { $0.id == photo.id }?.pins ?? [] },
+                set: { revised in
+                    guard let index = mealPhotos.firstIndex(where: { $0.id == photo.id && $0.role == .food }) else { return }
+                    mealPhotos[index].pins = revised
+                }
+            ), otherPins: mealPhotos.filter { $0.id != photo.id && $0.role == .food && !$0.isBundledSample }
+                .flatMap(\.pins), apply: { _ in })
+        }
+        .sheet(isPresented: $quickName, onDismiss: {
+            guard let name = typedName else { return }
+            if openAmountAfterName {
+                openAmountAfterName = false
+                checkedEntryRequest = ManualEntryRequest(initialName: name)
+            } else {
+                typedName = nil
+                onAnalyze(MealAnalysis.empty(), name)
+            }
+        }) {
+            UserFoodNameEntrySheet(onCheckAmount: { _ in openAmountAfterName = true }) { name in
+                typedName = name
+            }
+        }
+    }
+
+    var body: some View {
+        mealEntry
         .alert("Couldn’t use that photo", isPresented: Binding(
             get: { photoLoadError != nil },
             set: { if !$0 { photoLoadError = nil } }
@@ -939,14 +1021,20 @@ private struct AddMealView: View {
         .fullScreenCover(isPresented: $showLabelInspection) {
             if let image = labelPhoto?.image { LabelInspectionView(image: image) }
         }
-        .sheet(isPresented: $showCheckedEntry, onDismiss: {
-            guard let pending = pendingCheckedAnalysis else { return }
+        .sheet(item: $checkedEntryRequest, onDismiss: {
+            guard let pending = pendingCheckedAnalysis else {
+                if let name = typedName {
+                    typedName = nil
+                    onAnalyze(MealAnalysis.empty(), name)
+                }
+                return
+            }
             pendingCheckedAnalysis = nil
-            onAnalyze(pending)
-        }) {
-            CheckedAmountEntrySheet(labelImage: labelPhoto?.image,
-                                    locale: localization.language.locale,
-                                    onConfirm: prepareCheckedAnalysis)
+            onAnalyze(pending, nil)
+            typedName = nil
+        }) { request in
+            CheckedAmountEntrySheet(initialName: request.initialName, labelImage: labelPhoto?.image, onConfirm: prepareCheckedAnalysis)
+                .id(request.id)
         }
         .onDisappear {
             cancelPendingAnalysis()
@@ -959,6 +1047,7 @@ private struct AddMealView: View {
                     guard scenePhase == .active, source != .none else { return }
                     onInitialPhotoSourceConsumed()
                     switch source {
+                    case .name: quickName = true
                     case .camera: openCamera(for: .food)
                     case .library: showPhotoPicker = true
                     case .none: break
@@ -983,34 +1072,46 @@ private struct AddMealView: View {
             } else {
                 MealJourneyHeading(title: "1. Show your meal", symbol: "camera")
             }
-            if showsPracticeFirst { practiceShelf }
+            if showsPracticeFirst && canStartBundledSample { practiceShelf }
             inputWorkbench(reader)
                 .photosPicker(isPresented: $showLabelPicker, selection: $labelPickerItems,
                               maxSelectionCount: 1, matching: .images)
             analyzeAction
             photoInspectionNote
-            if inputSource != .demo && !isLabelOnlyEntry {
-                Button { requestReviewReplacement(.checkedEntry) } label: {
-                    Label("Check an amount", systemImage: "square.and.pencil")
+            if bundledSample == nil {
+                if inputSource != .demo && !isLabelOnlyEntry {
+                    Button { requestReviewReplacement(.checkedEntry) } label: {
+                        Label("Check an amount", systemImage: "square.and.pencil")
+                    }
+                    .buttonStyle(SecondaryActionStyle())
+                    .disabled(isPreparingPhoto)
+                    .accessibilityIdentifier("carbin.meal.checkedAmount")
                 }
-                .buttonStyle(SecondaryActionStyle())
-                .disabled(isPreparingPhoto)
-                .accessibilityIdentifier("carbin.meal.checkedAmount")
+                DisclosureGroup {
+                    referenceToggle
+                } label: {
+                    Text("Reference note")
+                        .font(CarbInTheme.reading(.subheadline, size: 15, weight: .semibold))
+                }
             }
-            DisclosureGroup {
-                referenceToggle
-            } label: {
-                Text("Reference note")
-                    .font(CarbInTheme.reading(.subheadline, size: 15, weight: .semibold))
-            }
-            if !showsPracticeFirst { practiceShelf }
+            if !showsPracticeFirst && canStartBundledSample { practiceShelf }
         }
         .disabled(isAnalyzing)
     }
 
     @ViewBuilder
     private func inputWorkbench(_ reader: ScrollViewProxy) -> some View {
-        if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+        if let sample = bundledSample {
+            VStack(alignment: .leading, spacing: 8) {
+                SamplePhotoNotice()
+                    .accessibilityFocused($sampleHeadingFocused)
+                photoThumbnail(sample, prominent: true)
+                Button("Remove selected photo", role: .destructive) { removePhoto(sample.id) }
+                    .buttonStyle(MealLedgerRowStyle(kind: .delete))
+                    .accessibilityIdentifier("carbin.meal.removePhoto.\(sample.id)")
+            }
+            .id(sample.id)
+        } else if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
             HStack(alignment: .top, spacing: 18) {
                 photoWorkbench
                 if selectedPhoto != nil { optionalDescription } else { descriptionWorkbench }
@@ -1058,16 +1159,16 @@ private struct AddMealView: View {
             indexAction("Describe a meal", kind: .details, selected: !showsPhotoInput) {
                 showsPhotoInput = false
             }
-            indexAction("Optional Practice", kind: .replay, selected: false) {
-                isMealDescriptionFocused = false
-                reader.scrollTo("carbin.meal.practiceShelf", anchor: .top)
-                practiceHeadingFocused = true
+            if canStartBundledSample {
+                indexAction("Optional Practice", kind: .replay, selected: false) {
+                    isMealDescriptionFocused = false
+                    reader.scrollTo("carbin.meal.practiceShelf", anchor: .top)
+                    practiceHeadingFocused = true
+                }
             }
         }
-        .background(CarbInTheme.surface)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(CarbInTheme.line).frame(height: 1).allowsHitTesting(false)
-        }
+        .padding(5)
+        .background(CarbInTheme.surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
     }
 
     private func indexAction(_ title: LocalizedStringKey, kind: PixelKitchenIconKind, selected: Bool,
@@ -1089,12 +1190,12 @@ private struct AddMealView: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: stacked ? .center : .leading)
             .foregroundStyle(CarbInTheme.ink)
-            .background(selected ? CarbInTheme.basilSoft : Color.clear)
-            .overlay(alignment: stacked ? .top : .leading) {
+            .background(selected ? CarbInTheme.basilSoft : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay {
                 if selected {
-                    Rectangle()
-                        .fill(CarbInTheme.basil)
-                        .frame(width: stacked ? nil : 3, height: stacked ? 3 : nil)
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(CarbInTheme.basil, lineWidth: 2)
                         .accessibilityHidden(true)
                         .allowsHitTesting(false)
                 }
@@ -1288,6 +1389,24 @@ private struct AddMealView: View {
                 .accessibilityIdentifier("carbin.meal.viewLabel")
             } else {
                 photoThumbnail(photo, prominent: prominent)
+                Button { pinTarget = photo } label: {
+                    Label(localization.text(photo.pins.isEmpty ? "Point out foods" : "Point out more foods"),
+                          systemImage: "hand.tap")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(SecondaryActionStyle())
+                .accessibilityIdentifier("meal.point." + String(foodNumber ?? 0))
+                ForEach(photo.pins) { pin in
+                    Button { requestReviewReplacement(.namedAmount(pin)) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: pin.name).bold()
+                            Text("Check an amount").font(.subheadline)
+                        }.fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(MealLedgerRowStyle(kind: .check))
+                    .accessibilityIdentifier("meal.point.check." + pin.id.uuidString)
+                }
             }
 
             Label {
@@ -1375,10 +1494,22 @@ private struct AddMealView: View {
                 .foregroundStyle(CarbInTheme.ink)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($practiceHeadingFocused)
+            if canStartBundledSample {
+                Button(action: startBundledSample) {
+                    PixelKitchenActionLabel(title: "Try a sample photo", kind: .foodView)
+                }
+                .buttonStyle(SecondaryActionStyle())
+                .accessibilityIdentifier("carbin.meal.trySamplePhoto")
+                if sampleImageUnavailable {
+                    Text("Couldn’t use that photo")
+                        .font(.body)
+                        .foregroundStyle(CarbInTheme.tomato)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if !(showsPracticeFirst && dynamicTypeSize.isAccessibilitySize) { practiceHelp }
-            VStack(spacing: 0) {
+            VStack(spacing: 12) {
                 ForEach(DemoMeal.library) { meal in
-                    Divider().overlay(CarbInTheme.line)
                     MealChoiceCard(
                         meal: meal,
                         isSelected: inputSource == .demo && selectedMeal.id == meal.id,
@@ -1445,7 +1576,8 @@ private struct AddMealView: View {
     private func performReviewReplacement(_ action: ReviewReplacementAction) {
         switch action {
         case .analyze: analyze()
-        case .checkedEntry: showCheckedEntry = true
+        case .checkedEntry: checkedEntryRequest = ManualEntryRequest()
+        case let .namedAmount(pin): checkedEntryRequest = ManualEntryRequest(initialName: pin.name, origin: pin.id)
         case let .practice(meal): applyPracticeMeal(meal)
         }
     }
@@ -1475,7 +1607,7 @@ private struct AddMealView: View {
             guard !Task.isCancelled, analysisRunID == runID else { return }
             analysisTask = nil
             isAnalyzing = false
-            onAnalyze(result)
+            onAnalyze(result, nil)
         }
     }
 
@@ -1486,6 +1618,11 @@ private struct AddMealView: View {
         result.referenceItemPresent = referenceItemPresent
         result.methodNote = "Amount you entered"
         try result.addCheckedItem(item)
+        if let pinID = checkedEntryRequest?.origin {
+            for index in mealPhotos.indices {
+                mealPhotos[index].pins.removeAll { $0.id == pinID }
+            }
+        }
         pendingCheckedAnalysis = result
     }
 
@@ -1521,7 +1658,7 @@ private struct AddMealView: View {
     }
 
     private func appendPersonalPhotos(_ images: [UIImage], role: MealPhotoRole) {
-        guard !images.isEmpty else { return }
+        guard bundledSample == nil, !images.isEmpty else { return }
         cancelPendingAnalysis()
         let isUntouchedDemoPrompt = inputSource == .demo
             && (mealDescription == selectedMeal.prompt || mealDescription == localization.text(selectedMeal.prompt))
@@ -1597,6 +1734,21 @@ private struct AddMealView: View {
         }
     }
 
+    private func startBundledSample() {
+        guard canStartBundledSample else { return }
+        guard let image = DemoMealImageLoader.image(named: "breakfast-demo") else {
+            sampleImageUnavailable = true
+            return
+        }
+        cancelPendingAnalysis()
+        invalidatePendingPhotoLoad()
+        isMealDescriptionFocused = false
+        sampleImageUnavailable = false
+        showsPhotoInput = true
+        mealPhotos = [MealPhoto(image: image, role: .food, isBundledSample: true)]
+        inputSource = .personalPhoto
+    }
+
     private func selectDemo(_ meal: DemoMeal) {
         requestReviewReplacement(.practice(meal))
     }
@@ -1611,7 +1763,7 @@ private struct AddMealView: View {
         onAnalyze(meal.analysis(
             description: localization.text(meal.prompt),
             referenceItemPresent: referenceItemPresent
-        ))
+        ), nil)
     }
 
     private func invalidatePendingPhotoLoad() {
@@ -1707,6 +1859,7 @@ private struct AddMealView: View {
     private func openCamera(for role: MealPhotoRole) {
         Task { @MainActor in
             let authorized = await CameraAccess.requestAuthorization()
+            guard bundledSample == nil else { return }
             cameraRole = role
             if authorized {
                 showCamera = true
@@ -1750,8 +1903,9 @@ private struct MealEntryPresentationAnchor: UIViewControllerRepresentable {
     }
 }
 
-private struct LabelInspectionView: View {
+struct LabelInspectionView: View {
     let image: UIImage
+    var title: LocalizedStringKey = "Nutrition label"
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var zoom: CGFloat = 1
@@ -1790,7 +1944,7 @@ private struct LabelInspectionView: View {
                         .scaleEffect(displayZoom)
                         .frame(width: fittedWidth * displayZoom, height: fittedHeight * displayZoom)
                         .frame(minWidth: max(1, viewport.size.width), minHeight: max(1, viewport.size.height))
-                        .accessibilityLabel("Nutrition label")
+                        .accessibilityLabel(title)
                         .accessibilityValue(Text(Double(displayZoom), format: .percent.precision(.fractionLength(0))))
                 }
                 .background(CarbInTheme.canvas)
@@ -1826,7 +1980,7 @@ private struct LabelInspectionView: View {
     }
 
     private var viewerTitle: some View {
-        Text("Nutrition label")
+        Text(title)
             .font(CarbInTheme.reading(.headline, size: 18, weight: .bold))
             .foregroundStyle(CarbInTheme.ink)
             .fixedSize(horizontal: false, vertical: true)
@@ -1865,6 +2019,36 @@ private struct LabelInspectionView: View {
     }
 }
 
+// Every presentation is a new draft, including reopening the same food after Cancel.
+// Never key a form by a food name or reuse a previous presentation's checked state.
+private struct ManualEntryRequest: Identifiable {
+    let id = UUID()
+    var initialName = ""
+    var original: CheckedMealItem?
+    var origin: UUID?
+}
+
+private struct RequestedAmountForm: View {
+    let request: ManualEntryRequest
+    @Binding var analysis: MealAnalysis
+    let labelImage: UIImage?
+    var didApplyAmount: (() -> Void)?
+
+    var body: some View {
+        CheckedAmountEntrySheet(item: request.original, initialName: request.initialName,
+                                labelImage: labelImage) { item in
+            var updated = analysis
+            if let original = request.original {
+                updated.removeCheckedItem(id: original.id)
+            }
+            try updated.addCheckedItem(item)
+            analysis = updated
+            didApplyAmount?()
+        }
+        .id(request.id)
+    }
+}
+
 private struct EstimateView: View {
     @Binding var analysis: MealAnalysis
     @Binding var photoNameReview: PhotoNameReview
@@ -1876,13 +2060,9 @@ private struct EstimateView: View {
 
     @State private var showIngredientEditor = false
     @State private var showLabelInspection = false
-    private struct ManualEntryRequest: Identifiable {
-        let id = UUID()
-        let initialName: String
-    }
-
     @State private var manualEntryRequest: ManualEntryRequest?
-    @State private var editingCheckedItem: CheckedMealItem?
+    @State private var revealTotalAfterAmount = false
+    @AccessibilityFocusState private var checkedTotalFocused: Bool
     private struct PhotoNameEditRequest: Identifiable {
         let original: String
         let current: String
@@ -1897,8 +2077,12 @@ private struct EstimateView: View {
     @State private var referenceNameEditRequest: ReferenceNameEditRequest?
     @AccessibilityFocusState private var referenceNamesFocused: Bool
     @State private var showUserFoodEntry = false
+    @State private var amountAfterNaming: ManualEntryRequest?
     @State private var editingUserFood: UserFoodName?
+    @State private var changedFoodID: UUID?
+    @AccessibilityFocusState private var focusedFoodID: UUID?
     @AccessibilityFocusState private var userFoodsFocused: Bool
+    @AccessibilityFocusState private var typeFoodActionFocused: Bool
     @AccessibilityFocusState private var photoNamesFocused: Bool
     @State private var photoNamesNeedItemReview = false
     @AccessibilityFocusState private var checkedItemsNoticeFocused: Bool
@@ -1926,15 +2110,19 @@ private struct EstimateView: View {
                 } else if showsLabelFirst {
                     MealJourneyHeading(title: "Check the label", symbol: "text.viewfinder")
                 } else {
-                    MealJourneyHeading(title: "2. Name the food", symbol: "pencil")
+                    MealJourneyHeading(title: analysis.isBundledSample ? "Name the food" : "2. Name the food", symbol: "pencil")
                 }
-                if inlineActions && analysis.isReadyForReview && !hasConfirmedMealParts {
+                if analysis.isBundledSample {
+                    SamplePhotoNotice()
+                }
+                if hasOnlyCheckedAmounts {
+                    checkedTotalCard
+                        .id("carbin.estimate.checkedTotal")
+                } else if analysis.checkedTotalMayBePartial {
+                    checkedTotalScope
+                }
+                if inlineActions && analysis.isReadyForReview && !analysis.isBundledSample && !hasConfirmedMealParts {
                     estimateAction { showConfirmation(reader) }
-                }
-                if analysis.checkedTotalMayBePartial {
-                    Text("Amounts shown cover only foods you checked.")
-                        .font(CarbInTheme.reading(.body, size: 17))
-                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if let feedback = photoAnalysisFeedback {
@@ -1958,7 +2146,13 @@ private struct EstimateView: View {
                     .padding(.vertical, 4)
                 }
                 if showsLabelFirst { labelEvidence }
-                if analysis.source != .demo && analysis.overallRange == nil { userFoodNames }
+                if analysis.source != .demo && analysis.overallRange == nil
+                    && (!usesPhotoNameFallback || hasNamedPhotoFallback) {
+                    userFoodNames
+                }
+                if inlineActions && hasNamedPhotoFallback {
+                    estimateAction { showConfirmation(reader) }
+                }
 
                 if photoNamesNeedItemReview && hasAddedAmounts {
                     VStack(alignment: .leading, spacing: 10) {
@@ -1976,14 +2170,14 @@ private struct EstimateView: View {
 
                 if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize && (selectedPhoto != nil || analysis.source == .demo) {
                     HStack(alignment: .top, spacing: 18) {
-                        if !canFinishWithoutAmount { rangeWorkbench }
+                        if !hasOnlyCheckedAmounts && !canFinishWithoutAmount { rangeWorkbench }
                         mealPreview
                     }
                     if !analysis.components.isEmpty {
                         ingredientLedger
                     }
                 } else {
-                    if !canFinishWithoutAmount { rangeWorkbench }
+                    if !hasOnlyCheckedAmounts && !canFinishWithoutAmount { rangeWorkbench }
                     if !analysis.components.isEmpty {
                         ingredientLedger
                     }
@@ -1997,7 +2191,7 @@ private struct EstimateView: View {
                         ForEach(analysis.checkedItems) { item in
                             Divider()
                             CheckedItemSummary(item: item)
-                            Button("Edit amount") { editingCheckedItem = item }
+                            Button("Edit amount") { manualEntryRequest = ManualEntryRequest(original: item) }
                                 .buttonStyle(MealLedgerRowStyle(kind: .adjust))
                                 .accessibilityValue(Text(verbatim: item.name))
                                 .accessibilityIdentifier("carbin.checked.edit.\(item.id)")
@@ -2021,7 +2215,7 @@ private struct EstimateView: View {
                     symbol: "exclamationmark.triangle.fill"
                 )
 
-                if analysis.isReadyForReview {
+                if analysis.isReadyForReview && !analysis.isBundledSample {
                     confirmationToggle.id("astra-confirm")
                 }
 
@@ -2044,7 +2238,8 @@ private struct EstimateView: View {
                     .accessibilityIdentifier("carbin.estimate.addVerified")
                 }
 
-                if showsEstimateAction && inlineActions && (!analysis.isReadyForReview || hasConfirmedMealParts) {
+                if showsEstimateAction && inlineActions && !hasNamedPhotoFallback
+                    && (analysis.isBundledSample || !analysis.isReadyForReview || hasConfirmedMealParts) {
                     estimateAction { showConfirmation(reader) }
                 }
             }
@@ -2054,8 +2249,46 @@ private struct EstimateView: View {
                 estimateAction { showConfirmation(reader) }
             }
         }
+        .sheet(isPresented: $showUserFoodEntry, onDismiss: {
+            if let request = amountAfterNaming {
+                amountAfterNaming = nil
+                manualEntryRequest = request
+            } else {
+                revealChangedFood(reader)
+            }
+        }) {
+            UserFoodNameEntrySheet(onCheckAmount: checkAmountAfterNaming) { name in
+                try changePhotoNames { try photoNameReview.addUserFood(name) }
+                changedFoodID = photoNameReview.userFoods.last?.id
+            }
         }
-        .kitchenNavigationTitle("Your estimate")
+        .sheet(item: $editingUserFood, onDismiss: { revealChangedFood(reader) }) { food in
+            UserFoodNameEntrySheet(initialName: food.name) { name in
+                try changePhotoNames { try photoNameReview.updateUserFood(id: food.id, name: name) }
+                changedFoodID = food.id
+            }
+        }
+        .onChange(of: manualEntryRequest?.id) { _, id in
+            if id != nil { checkedTotalFocused = false }
+        }
+        .sheet(item: $manualEntryRequest, onDismiss: {
+            guard revealTotalAfterAmount else {
+                revealChangedFood(reader)
+                return
+            }
+            revealTotalAfterAmount = false
+            changedFoodID = nil
+            guard hasOnlyCheckedAmounts else { return }
+            reader.scrollTo("carbin.estimate.checkedTotal", anchor: .top)
+            checkedTotalFocused = true
+        }) { request in
+            RequestedAmountForm(request: request, analysis: $analysis, labelImage: labelImage) {
+                if let id = request.origin { photoNameReview.removeUserFood(id: id) }
+                revealTotalAfterAmount = true
+            }
+        }
+        }
+        .kitchenNavigationTitle(estimateNavigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(CarbInTheme.canvas, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
@@ -2064,11 +2297,6 @@ private struct EstimateView: View {
         }
         .fullScreenCover(isPresented: $showLabelInspection) {
             if let labelImage { LabelInspectionView(image: labelImage) }
-        }
-        .sheet(item: $manualEntryRequest) { request in
-            CheckedAmountEntrySheet(initialName: request.initialName, labelImage: labelImage, locale: locale) { item in
-                try analysis.addCheckedItem(item)
-            }
         }
         .sheet(item: $photoNameEditRequest, onDismiss: focusAfterPhotoNameChange) { request in
             PhotoNameEditSheet(initialName: request.current) { name in
@@ -2082,24 +2310,6 @@ private struct EstimateView: View {
                 }
             }
         }
-        .sheet(isPresented: $showUserFoodEntry, onDismiss: focusAfterUserFoodChange) {
-            UserFoodNameEntrySheet { name in
-                try changePhotoNames { try photoNameReview.addUserFood(name) }
-            }
-        }
-        .sheet(item: $editingUserFood, onDismiss: focusAfterUserFoodChange) { food in
-            UserFoodNameEntrySheet(initialName: food.name) { name in
-                try changePhotoNames { try photoNameReview.updateUserFood(id: food.id, name: name) }
-            }
-        }
-        .sheet(item: $editingCheckedItem) { original in
-            CheckedAmountEntrySheet(item: original, labelImage: labelImage, locale: locale) { item in
-                var replacement = analysis
-                replacement.removeCheckedItem(id: original.id)
-                try replacement.addCheckedItem(item)
-                analysis = replacement
-            }
-        }
         .onChange(of: analysis.components) { _, _ in
             hasConfirmedMealParts = false
         }
@@ -2109,6 +2319,12 @@ private struct EstimateView: View {
         .onChange(of: hasConfirmedMealParts) { _, confirmed in
             if confirmed { photoNamesNeedItemReview = false }
         }
+        .environment(\.isBundledPhotoExercise, analysis.isBundledSample)
+    }
+
+    private var estimateNavigationTitle: LocalizedStringKey {
+        guard analysis.isBundledSample else { return "Your estimate" }
+        return analysis.checkedItems.isEmpty ? "Name the food" : "Review your amounts"
     }
 
     private var photoAnalysisFeedback: PhotoAnalysisFeedback? {
@@ -2116,30 +2332,44 @@ private struct EstimateView: View {
         return PhotoAnalysisFeedback.resolve(photoAI: analysis.photoAI, vision: analysis.visionStatus)
     }
 
+    private var showsPhotoNameEntry: Bool {
+        analysis.checkedItems.isEmpty && photoAnalysisFeedback != nil
+    }
+
+    private var usesPhotoNameFallback: Bool {
+        photoAnalysisFeedback == .noClues || photoAnalysisFeedback == .unavailable
+    }
+
+    private var hasNamedPhotoFallback: Bool {
+        usesPhotoNameFallback && showsPhotoNameEntry && !photoNameReview.userFoods.isEmpty
+    }
+
+    private var checkAmountAfterNaming: ((String) -> Void)? {
+        guard usesPhotoNameFallback, showsPhotoNameEntry else { return nil }
+        return { name in
+            amountAfterNaming = ManualEntryRequest(initialName: name, origin: changedFoodID)
+        }
+    }
+
     private func photoOutcome(_ feedback: PhotoAnalysisFeedback) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label {
-                Text(LocalizedStringKey(feedback == .suggestions
-                    ? "Possible foods to check"
-                    : feedback == .noClues
-                    ? "Not sure what’s in the photo."
-                    : "Could not check the photo."))
-            } icon: {
-                Image(systemName: feedback == .suggestions ? "camera.viewfinder" : "questionmark.circle")
-            }
-            .font(.headline)
-            .accessibilityAddTraits(.isHeader)
-            if feedback != .suggestions {
+        let title: LocalizedStringKey
+        switch feedback {
+        case .suggestions: title = "Possible foods to check"
+        case .noClues: title = "Not sure what’s in the photo."
+        case .unavailable: title = "Could not check the photo."
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            PixelKitchenActionLabel(title: title, kind: feedback == .suggestions ? .foodView : .info)
+                .font(CarbInTheme.reading(.headline, size: 18, weight: .bold))
+                .foregroundStyle(CarbInTheme.ink)
+                .accessibilityAddTraits(.isHeader)
+            if showsPhotoNameEntry && !hasNamedPhotoFallback {
                 Text("You can type a name even if you don’t know the carbs.")
-                    .font(.body)
+                    .font(CarbInTheme.reading(.body, size: 17))
+                    .foregroundStyle(CarbInTheme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                if shouldStartWithName {
-                    Button { showUserFoodEntry = true } label: {
-                        Label("Type a food name", systemImage: "pencil").font(.headline)
-                    }
+                typeFoodAction()
                     .buttonStyle(PrimaryActionStyle())
-                    .accessibilityIdentifier("carbin.estimate.photoOutcome.typeFood")
-                }
             }
 
             if feedback == .suggestions && !analysis.components.isEmpty {
@@ -2150,19 +2380,25 @@ private struct EstimateView: View {
                 }
                 .buttonStyle(SecondaryActionStyle())
                 .accessibilityIdentifier("carbin.estimate.photoOutcome.adjust")
-            } else if feedback != .suggestions {
-                Button {
+            } else if feedback != .suggestions && (photoNameReview.userFoods.isEmpty || !analysis.checkedItems.isEmpty) {
+                Button("Add a checked amount") {
                     manualEntryRequest = ManualEntryRequest(initialName: "")
-                } label: {
-                    Label("Add a checked amount", systemImage: "plus.circle")
                 }
-                .buttonStyle(SecondaryActionStyle())
+                .buttonStyle(MealLedgerRowStyle(kind: .check))
                 .accessibilityHint("Add a carbohydrate amount from packaging or another trusted source.")
                 .accessibilityIdentifier("carbin.estimate.photoOutcome.addItem")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .mealTicket()
+        .workbenchSurface(fill: CarbInTheme.ticket)
+    }
+
+    private func typeFoodAction(_ title: LocalizedStringKey = "Type a food name") -> some View {
+        Button { showUserFoodEntry = true } label: {
+            PixelKitchenActionLabel(title: title, kind: .adjust)
+        }
+        .accessibilityFocused($typeFoodActionFocused)
+        .accessibilityIdentifier("carbin.estimate.photoOutcome.typeFood")
     }
 
     private var photoNameClues: some View {
@@ -2172,13 +2408,18 @@ private struct EstimateView: View {
                 .foregroundStyle(CarbInTheme.ink)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($photoNamesFocused)
-            Text("Tap a name to change it. Check any carb amounts separately.")
-                .font(.body)
-                .fixedSize(horizontal: false, vertical: true)
             if visiblePhotoNames.isEmpty {
                 Text("No photo suggestions selected.")
                     .font(CarbInTheme.reading(.body, size: 17))
                     .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Tap a name to change it. Check any carb amounts separately.")
+                    .font(CarbInTheme.reading(.body, size: 17))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if showsPhotoNameEntry {
+                typeFoodAction()
+                    .buttonStyle(PrimaryActionStyle())
             }
             ForEach(visiblePhotoNames, id: \.self) { original in
                 let name = photoNameReview.displayName(for: original)
@@ -2187,10 +2428,18 @@ private struct EstimateView: View {
                     Button {
                         photoNameEditRequest = PhotoNameEditRequest(original: original, current: name)
                     } label: {
-                        Text(verbatim: name)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: name)
+                                .font(CarbInTheme.reading(.headline, size: 18, weight: .bold))
+                                .foregroundStyle(CarbInTheme.ink)
+                            Text("Edit food name")
+                                .font(CarbInTheme.reading(.subheadline, size: 15, weight: .semibold))
+                        }
+                        .padding(.vertical, 4)
                     }
                     .buttonStyle(MealLedgerRowStyle(kind: .adjust))
-                    .accessibilityHint("Edit food name")
+                    .accessibilityLabel("Edit food name")
+                    .accessibilityValue(Text(verbatim: name))
                     .accessibilityIdentifier("carbin.photoName.edit.\(photoNameIndex(original))")
                     if photoNameReview.isCorrected(original) {
                         Text("Your correction")
@@ -2256,9 +2505,24 @@ private struct EstimateView: View {
         analysis.photoAI.names.firstIndex(of: original) ?? 0
     }
 
+    private func revealChangedFood(_ reader: ScrollViewProxy) {
+        // Cancelling a sheet should leave the reader exactly where they were.
+        guard let id = changedFoodID else { return }
+        changedFoodID = nil
+        if photoNamesNeedItemReview && hasAddedAmounts {
+            checkedItemsNoticeFocused = true
+            return
+        }
+        guard photoNameReview.userFoods.contains(where: { $0.id == id }) else { return }
+        reader.scrollTo(id, anchor: .top)
+        focusedFoodID = id
+    }
+
     private func focusAfterUserFoodChange() {
         if photoNamesNeedItemReview && hasAddedAmounts {
             checkedItemsNoticeFocused = true
+        } else if usesPhotoNameFallback && photoNameReview.userFoods.isEmpty {
+            typeFoodActionFocused = true
         } else {
             userFoodsFocused = true
         }
@@ -2309,10 +2573,12 @@ private struct EstimateView: View {
             Text("For this meal only. Names alone do not change the total or get saved to history.")
                 .font(CarbInTheme.reading(.body, size: 17))
                 .fixedSize(horizontal: false, vertical: true)
-            if startsWithManualName && !canFinishWithoutAmount {
-                addFoodNameAction.buttonStyle(PrimaryActionStyle())
-            } else {
-                addFoodNameAction.buttonStyle(SecondaryActionStyle())
+            if !showsPhotoNameEntry {
+                if startsWithManualName && !canFinishWithoutAmount {
+                    addFoodNameAction.buttonStyle(PrimaryActionStyle())
+                } else {
+                    addFoodNameAction.buttonStyle(SecondaryActionStyle())
+                }
             }
             if startsWithManualName {
                 Button("Add a checked amount") {
@@ -2327,6 +2593,14 @@ private struct EstimateView: View {
                     Text(verbatim: food.name)
                         .font(CarbInTheme.reading(.body, size: 17, weight: .semibold))
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityFocused($focusedFoodID, equals: food.id)
+                    if hasNamedPhotoFallback && photoNameReview.userFoods.count == 1 {
+                        checkNamedAmountAction(food)
+                            .buttonStyle(PrimaryActionStyle())
+                    } else {
+                        checkNamedAmountAction(food)
+                            .buttonStyle(MealLedgerRowStyle(kind: .check))
+                    }
                     Button("Edit food name") { editingUserFood = food }
                         .buttonStyle(MealLedgerRowStyle(kind: .adjust))
                         .accessibilityValue(Text(verbatim: food.name))
@@ -2338,18 +2612,24 @@ private struct EstimateView: View {
                     .buttonStyle(MealLedgerRowStyle(kind: .delete))
                     .accessibilityValue(Text(verbatim: food.name))
                     .accessibilityIdentifier("carbin.userFood.remove.\(food.id)")
-                    Button("Check an amount") {
-                        // Copy only the user-selected name into a NEW checked entry.
-                        // Never match, remove or link records by their text.
-                        manualEntryRequest = ManualEntryRequest(initialName: food.name)
-                    }
-                    .buttonStyle(MealLedgerRowStyle(kind: .check))
-                    .accessibilityValue(Text(verbatim: food.name))
-                    .accessibilityIdentifier("carbin.userFood.amount.\(food.id)")
                 }
+                .id(food.id)
+            }
+            if hasNamedPhotoFallback {
+                typeFoodAction("Add food name")
+                    .buttonStyle(SecondaryActionStyle())
             }
         }
         .mealTicket(inset: 16)
+    }
+
+    private func checkNamedAmountAction(_ food: UserFoodName) -> some View {
+        Button("Check an amount") {
+            // Copy only the user-selected name into a new checked entry.
+            manualEntryRequest = ManualEntryRequest(initialName: food.name, origin: food.id)
+        }
+        .accessibilityValue(Text(verbatim: food.name))
+        .accessibilityIdentifier("carbin.userFood.amount.\(food.id)")
     }
 
     private var rangeWorkbench: some View {
@@ -2376,6 +2656,59 @@ private struct EstimateView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .workbenchSurface(fill: analysis.overallRange == nil ? CarbInTheme.surface : CarbInTheme.basilSoft)
+    }
+
+    private var checkedTotalScope: some View {
+        Text("Amounts shown cover only foods you checked.")
+            .font(CarbInTheme.reading(.body, size: 17))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var checkedTotalCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if analysis.isBundledSample || analysis.source == .demo {
+                Text("Practice meal")
+                    .font(CarbInTheme.reading(.subheadline, size: 15, weight: .bold))
+                    .foregroundStyle(CarbInTheme.ink)
+            }
+
+            if analysis.checkedItems.count == 1, let item = analysis.checkedItems.first {
+                Text(verbatim: item.name)
+                    .font(CarbInTheme.reading(.headline, size: 19, weight: .bold))
+                checkedTotalAmount(localization.text("%@ carbs for this item",
+                    arguments: checkedGrams(item.carbohydrateGrams, localization: localization)))
+                Text(localization.text(checkedSourceName(item.source)))
+                    .font(CarbInTheme.reading(.subheadline, size: 15, weight: .semibold))
+                Text(verbatim: item.sourceDetail)
+                    .font(CarbInTheme.reading(.body, size: 17))
+            } else {
+                Text("Checked amounts")
+                    .font(CarbInTheme.reading(.headline, size: 19, weight: .bold))
+                checkedTotalAmount(localization.text("%@ carbohydrates",
+                    arguments: analysisAmount(analysis, localization: localization)))
+            }
+
+            if analysis.checkedTotalMayBePartial {
+                checkedTotalScope
+            } else if analysis.source == .demo {
+                Text("This example range belongs to the practice meal, not your plate.")
+                    .font(CarbInTheme.reading(.subheadline, size: 15))
+            }
+        }
+        .foregroundStyle(CarbInTheme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .workbenchSurface(fill: CarbInTheme.basilSoft)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("carbin.estimate.checkedTotal")
+        .accessibilityFocused($checkedTotalFocused)
+    }
+
+    private func checkedTotalAmount(_ amount: String) -> some View {
+        Text(verbatim: amount)
+            .font(CarbInTheme.reading(.title2, size: 28, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(CarbInTheme.basil)
     }
 
     private func rangeCopy(_ range: CarbRange) -> some View {
@@ -2421,7 +2754,7 @@ private struct EstimateView: View {
     private var mealPreview: some View {
         VStack(alignment: .leading, spacing: 8) {
             PixelKitchenActionLabel(
-                title: analysis.source == .demo ? "Practice meal review" : "Selected meal photo",
+                title: analysis.isBundledSample ? "Sample meal photo" : analysis.source == .demo ? "Practice meal review" : "Selected meal photo",
                 kind: analysis.source == .demo ? .replay : .foodView
             )
             .font(CarbInTheme.reading(.headline, size: 17, weight: .semibold))
@@ -2432,7 +2765,8 @@ private struct EstimateView: View {
                 selectedPhoto: selectedPhoto,
                 source: analysis.source,
                 aspectRatio: 1.3,
-                emptyState: .descriptionReview
+                emptyState: .descriptionReview,
+                isBundledSample: analysis.isBundledSample
             )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2608,14 +2942,12 @@ private struct EstimateView: View {
                         isActive: false
                     )
                 }
-                Text(LocalizedStringKey(methodNoteForDisplay))
-                    .font(CarbInTheme.reading(.footnote, size: 13))
-                    .foregroundStyle(CarbInTheme.mutedInk)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(localizedVisionDetail)
-                    .font(CarbInTheme.reading(.footnote, size: 13))
-                    .foregroundStyle(CarbInTheme.mutedInk)
-                    .fixedSize(horizontal: false, vertical: true)
+                if photoAnalysisFeedback == nil {
+                    Text(LocalizedStringKey(methodNoteForDisplay))
+                        .font(CarbInTheme.reading(.footnote, size: 13))
+                        .foregroundStyle(CarbInTheme.mutedInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.top, 12)
         } label: {
@@ -2672,22 +3004,29 @@ private struct EstimateView: View {
     }
 
     private var shouldStartWithName: Bool {
-        !analysis.isReadyForReview && !hasNamesOnlyDraft
-            && (photoAnalysisFeedback == .noClues || photoAnalysisFeedback == .unavailable)
+        !analysis.isReadyForReview && !hasNamesOnlyDraft && usesPhotoNameFallback
     }
 
     private func estimateAction(onFindConfirmation: @escaping () -> Void) -> some View {
         Group {
-            if canFinishWithoutAmount {
+            if analysis.isBundledSample && analysis.isReadyForReview {
+                Button("Done for now", action: onDoneForNow)
+                    .buttonStyle(PrimaryActionStyle())
+                    .accessibilityIdentifier("carbin.userFood.doneForNow")
+            } else if canFinishWithoutAmount {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("No amounts checked yet", systemImage: "list.bullet")
                         .font(.headline)
                     Text("Use Resume meal on Home to keep editing.")
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Done for now", action: onDoneForNow)
-                        .buttonStyle(PrimaryActionStyle())
+                    let doneForNow = Button("Done for now", action: onDoneForNow)
                         .accessibilityIdentifier("carbin.userFood.doneForNow")
+                    if hasNamedPhotoFallback {
+                        doneForNow.buttonStyle(SecondaryActionStyle())
+                    } else {
+                        doneForNow.buttonStyle(PrimaryActionStyle())
+                    }
                 }
             } else if analysis.isReadyForReview && !hasConfirmedMealParts {
                 Button(action: onFindConfirmation) {
@@ -2726,33 +3065,6 @@ private struct EstimateView: View {
         .frame(maxWidth: .infinity)
         .background(CarbInTheme.canvas)
         .overlay(alignment: .top) { Rectangle().fill(CarbInTheme.line.opacity(0.45)).frame(height: 1) }
-    }
-
-    private var localizedVisionDetail: String {
-        if analysis.photoAI.usedLocalModel {
-            return localization.text("Food names only. Check each name against your photo; no carbohydrate amount comes from these clues.")
-        }
-        return switch analysis.visionStatus {
-        case .notRun:
-            if analysis.source == .demo {
-                localization.text("No photo inspection was needed for this Practice meal.")
-            } else if case .unavailable = analysis.photoAI {
-                localization.text("Food-photo inspection was unavailable. It did not supply an amount.")
-                + " " + localization.text("Amounts are entered and checked separately.")
-            } else {
-                localization.text(selectedPhoto != nil
-                    ? "Food photo selected; inspection not run." : "No food photo inspected.")
-                + " " + localization.text("Amounts are entered and checked separately.")
-            }
-        case let .inspected(labels):
-            if labels.isEmpty {
-                localization.text("No clear food clues found in this photo.")
-            } else {
-                localization.text("Photo inspected on this device. Visual cues: %@.", arguments: labels.joined(separator: ", "))
-            }
-        case .unavailable:
-            localization.text("Food-photo inspection was unavailable. It did not supply an amount.")
-        }
     }
 
     @ViewBuilder private var rangeHeading: some View {
@@ -3108,19 +3420,13 @@ private struct ReviewView: View {
 }
 
 private struct IngredientEditorSheet: View {
+    @Environment(\.isBundledPhotoExercise) private var isBundledPhotoExercise
     @Binding var analysis: MealAnalysis
     let labelImage: UIImage?
     let photoNameReview: PhotoNameReview
     @Environment(\.dismiss) private var dismiss
-    @State private var showManualEntry = false
+    @State private var manualEntryRequest: ManualEntryRequest?
     @State private var editingManualComponent: MealComponent?
-    @State private var editingCheckedItem: CheckedMealItem?
-    private struct ReferenceAmountRequest: Identifiable {
-        let id = UUID()
-        let name: String
-    }
-    @State private var referenceAmountRequest: ReferenceAmountRequest?
-    @Environment(\.locale) private var locale
     @EnvironmentObject private var localization: LocalizationStore
 
     var body: some View {
@@ -3129,6 +3435,9 @@ private struct IngredientEditorSheet: View {
                 CountertopBackdrop()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if isBundledPhotoExercise {
+                            SamplePhotoNotice(showsExplanation: false)
+                        }
                     if analysis.source == .demo && !analysis.components.isEmpty && analysis.components.allSatisfy(\.allowsPortionAdjustment) {
                         Text("This example range belongs to the practice meal, not your plate.")
                             .font(CarbInTheme.reading(.body, size: 17))
@@ -3144,7 +3453,7 @@ private struct IngredientEditorSheet: View {
                     ForEach(analysis.checkedItems) { item in
                         VStack(alignment: .leading, spacing: 10) {
                             CheckedItemSummary(item: item)
-                            Button("Edit amount") { editingCheckedItem = item }
+                            Button("Edit amount") { manualEntryRequest = ManualEntryRequest(original: item) }
                                 .buttonStyle(CompactActionStyle())
                                 .accessibilityValue(Text(verbatim: item.name))
                             Button("Remove", role: .destructive) { analysis.removeCheckedItem(id: item.id) }
@@ -3215,9 +3524,7 @@ private struct IngredientEditorSheet: View {
                                 .font(CarbInTheme.reading(.body, size: 17, weight: .semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                             Button("Check an amount") {
-                                referenceAmountRequest = ReferenceAmountRequest(
-                                    name: name
-                                )
+                                manualEntryRequest = ManualEntryRequest(initialName: name)
                             }
                             .buttonStyle(CompactActionStyle())
                             .accessibilityHint("Add a carbohydrate amount from packaging or another trusted source.")
@@ -3227,7 +3534,7 @@ private struct IngredientEditorSheet: View {
                     }
 
                     Button {
-                        showManualEntry = true
+                        manualEntryRequest = ManualEntryRequest()
                     } label: {
                         PixelKitchenActionLabel(title: "Add a checked amount", kind: .check)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -3249,23 +3556,8 @@ private struct IngredientEditorSheet: View {
                         .fontWeight(.semibold)
                 }
             }
-            .sheet(isPresented: $showManualEntry) {
-                CheckedAmountEntrySheet(labelImage: labelImage, locale: locale) { item in
-                    try analysis.addCheckedItem(item)
-                }
-            }
-            .sheet(item: $editingCheckedItem) { original in
-                CheckedAmountEntrySheet(item: original, labelImage: labelImage, locale: locale) { item in
-                    var replacement = analysis
-                    replacement.removeCheckedItem(id: original.id)
-                    try replacement.addCheckedItem(item)
-                    analysis = replacement
-                }
-            }
-            .sheet(item: $referenceAmountRequest) { request in
-                CheckedAmountEntrySheet(initialName: request.name, labelImage: labelImage, locale: locale) { item in
-                    try analysis.addCheckedItem(item)
-                }
+            .sheet(item: $manualEntryRequest) { request in
+                RequestedAmountForm(request: request, analysis: $analysis, labelImage: labelImage)
             }
             .sheet(item: $editingManualComponent) { component in
                 ManualCarbEntrySheet(initialComponent: component) { updated in
@@ -3745,12 +4037,13 @@ private struct SavedReviewDetailView: View {
                             title: "Practice meal",
                             detail: "Use a bundled Practice meal to learn the review controls. Practice values are examples, not an analysis of your meal."
                         )
-                    } else if review.historicalAmountNeedsRecheck {
+                    }
+                    if review.historicalAmountNeedsRecheck {
                         SafetyRail(
                             title: "Recheck this recorded amount",
                             detail: "This recorded amount needs a new check. Use a label or another trusted source."
                         )
-                    } else {
+                    } else if review.source != .demo {
                         Text("Amounts shown cover only foods you checked.")
                             .font(CarbInTheme.reading(.body, size: 17))
                             .fixedSize(horizontal: false, vertical: true)
@@ -3872,6 +4165,10 @@ private struct SavedReviewDetailView: View {
             ? "Checked amounts" : review.range.low == review.range.high ? "Carbohydrate amount" : "Carbohydrate range")
     }
 
+    private func recordedText(_ value: String) -> String {
+        CheckedAmountText.hasVisibleContent(value) ? value : localization.text("Not recorded")
+    }
+
     private var originalRecordedDetails: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("These are original recorded values, not newly checked amounts.")
@@ -3884,18 +4181,18 @@ private struct SavedReviewDetailView: View {
             }
             ForEach(review.checkedItems) { item in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: item.name)
+                    Text(verbatim: recordedText(item.name))
                         .font(CarbInTheme.reading(.body, size: 17, weight: .semibold))
                     LabeledContent("Recorded amount") {
                         Text(checkedGrams(item.carbohydrateGrams, localization: localization))
                     }
                     LabeledContent("Source") { Text(localization.text(checkedSourceName(item.source))) }
-                    Text(verbatim: item.sourceDetail)
+                    Text(verbatim: recordedText(item.sourceDetail))
                         .font(CarbInTheme.reading(.body, size: 17))
                     if case let .sameServing(grams, serving, count) = item.basis {
-                        LabeledContent("Serving description") { Text(verbatim: serving) }
-                        LabeledContent("Carbs per serving (g)") { Text(checkedNumber(grams, locale: locale)) }
-                        LabeledContent("Servings eaten") { Text(checkedNumber(count, locale: locale)) }
+                        LabeledContent("Serving description") { Text(verbatim: recordedText(serving)) }
+                        LabeledContent("Carbs per serving (g)") { Text(CheckedAmountNumberFormat().string(grams)) }
+                        LabeledContent("Servings eaten") { Text(CheckedAmountNumberFormat().string(count)) }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -3994,7 +4291,7 @@ private struct SectionHeading: View {
     }
 }
 
-private struct MealChoiceCard: View {
+struct MealChoiceCard: View {
     let meal: DemoMeal
     let isSelected: Bool
     let action: () -> Void
@@ -4010,8 +4307,8 @@ private struct MealChoiceCard: View {
         return Button(action: action) {
             layout {
                 DemoMealImage(meal: meal)
-                    .frame(width: 80, height: 60)
-                    .clipShape(PixelRoundedRectangle(cornerRadius: 9))
+                    .frame(width: 84, height: 76)
+                    .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(localization.text(meal.name))
@@ -4024,11 +4321,24 @@ private struct MealChoiceCard: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "chevron.forward")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(isSelected ? CarbInTheme.basil : CarbInTheme.navy)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 4)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? CarbInTheme.basilSoft : Color.clear)
+            .background(isSelected ? CarbInTheme.basilSoft : CarbInTheme.surface,
+                        in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(CarbInTheme.basil, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -4069,12 +4379,44 @@ private enum PhotoPreviewEmptyState {
     }
 }
 
+private enum BundledPhotoExerciseKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var isBundledPhotoExercise: Bool {
+        get { self[BundledPhotoExerciseKey.self] }
+        set { self[BundledPhotoExerciseKey.self] = newValue }
+    }
+}
+
+private struct SamplePhotoNotice: View {
+    var showsExplanation = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PixelKitchenActionLabel(title: "Sample meal photo", kind: .foodView)
+                .font(CarbInTheme.display(.headline, size: 18))
+                .accessibilityAddTraits(.isHeader)
+            if showsExplanation {
+                Text("This is an example image. Your sample review stays out of History.")
+                    .font(CarbInTheme.reading(.body, size: 17))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .foregroundStyle(CarbInTheme.ink)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("carbin.meal.samplePhotoNotice")
+    }
+}
+
 private struct PhotoPreview: View {
     let meal: DemoMeal
     let selectedPhoto: UIImage?
     let source: MealInputSource
     let aspectRatio: CGFloat
     let emptyState: PhotoPreviewEmptyState
+    var isBundledSample = false
     @EnvironmentObject private var localization: LocalizationStore
 
     var body: some View {
@@ -4123,7 +4465,7 @@ private struct PhotoPreview: View {
         .accessibilityAddTraits(.isImage)
         .accessibilityLabel(
             selectedPhoto != nil
-                ? localization.text("Selected meal photo")
+                ? localization.text(isBundledSample ? "Sample meal photo" : "Selected meal photo")
                 : source == .demo
                     ? localization.text("Practice photo of %@", arguments: localization.text(meal.name))
                     : emptyStateAccessibilityLabel
@@ -4156,7 +4498,7 @@ private struct DemoMealImage: View {
     }
 }
 
-private enum DemoMealImageLoader {
+enum DemoMealImageLoader {
     static func image(named name: String) -> UIImage? {
         guard let url = Bundle.module.url(forResource: name, withExtension: "png") else { return nil }
         return UIImage(contentsOfFile: url.path)
@@ -4234,19 +4576,11 @@ private struct ConfidenceTrail: View {
             }
         case let .inspected(labels):
             labels.isEmpty
-                ? "Inspected locally; no clear food clues found"
-                : localizedPhotoClues(labels)
+                ? localization.text("Inspected locally; no clear food clues found")
+                : localization.text("Inspected locally; not used to calculate carbohydrates")
         case .unavailable:
             localization.text("Food-photo inspection was unavailable. It did not supply an amount.")
         }
-    }
-
-    private func localizedPhotoClues(_ labels: [String]) -> String {
-        let names = labels.joined(separator: ", ")
-        let isolatedNames = localization.language.isRightToLeft ? "\u{2068}\(names)\u{2069}" : names
-        return localization.text("Photo inspected on this device. Visual cues: %@.", arguments: isolatedNames)
-            + " "
-            + localization.text(source == .demo ? "Add the foods you recognize to build an inspectable carbohydrate range." : "Amounts are entered and checked separately.")
     }
 
     private var trailTitle: some View {
@@ -4495,17 +4829,10 @@ private struct PrivacyRow: View {
 }
 
 // Decimal amounts stay separate from the legacy whole-gram reference envelope.
-private func checkedNumber(_ amount: Decimal, locale: Locale) -> String {
-    let formatter = NumberFormatter()
-    formatter.locale = locale
-    formatter.numberStyle = .decimal
-    formatter.usesGroupingSeparator = false
-    formatter.maximumFractionDigits = 38
-    return formatter.string(from: NSDecimalNumber(decimal: amount)) ?? NSDecimalNumber(decimal: amount).stringValue
-}
-
-@MainActor private func checkedGrams(_ amount: Decimal, localization: LocalizationStore) -> String {
-    let number = checkedNumber(amount, locale: localization.language.locale)
+@MainActor private func checkedGrams(
+    _ amount: Decimal, localization: LocalizationStore, format: CheckedAmountNumberFormat = .init()
+) -> String {
+    let number = format.string(amount)
     let isolated = localization.language.isRightToLeft ? "\u{2066}\(number)\u{2069}" : number
     return localization.text("%@ g", arguments: isolated)
 }
@@ -4519,8 +4846,7 @@ private func checkedNumber(_ amount: Decimal, locale: Locale) -> String {
 }
 
 @MainActor private func savedAmount(_ review: SavedReview, localization: LocalizationStore) -> String {
-    if review.historicalAmountNeedsRecheck { return localization.carbohydrateRange(review.range) }
-    if review.items.isEmpty, !review.checkedItems.isEmpty {
+    if review.source != nil, review.items.isEmpty, !review.checkedItems.isEmpty {
         let exact = review.checkedItems.reduce(Decimal.zero) { $0 + $1.carbohydrateGrams }
         return checkedGrams(exact, localization: localization)
     }
@@ -4537,21 +4863,38 @@ private func checkedSourceName(_ source: CheckedAmountSource) -> String {
 
 private struct CheckedItemSummary: View {
     let item: CheckedMealItem
+    var usesFormAmountCopy = false
+    var numberFormat = CheckedAmountNumberFormat()
     @EnvironmentObject private var localization: LocalizationStore
 
     var body: some View {
+        let total = checkedGrams(item.carbohydrateGrams, localization: localization, format: numberFormat)
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: item.name)
                 .font(CarbInTheme.reading(.headline, size: 18, weight: .bold))
-            Text(localization.text("%@ carbohydrates", arguments: checkedGrams(item.carbohydrateGrams, localization: localization)))
+            Text(localization.text(
+                usesFormAmountCopy ? "%@ carbs for this item" : "%@ carbohydrates",
+                arguments: total
+            ))
                 .font(CarbInTheme.reading(.title3, size: 20, weight: .bold).monospacedDigit())
             Text(localization.text(checkedSourceName(item.source)))
             Text(verbatim: item.sourceDetail)
             if case let .sameServing(grams, serving, count) = item.basis {
-                Text(localization.text("Serving description"))
-                Text(verbatim: serving)
-                Text(verbatim: "\u{2066}\(checkedGrams(grams, localization: localization)) × \(checkedNumber(count, locale: localization.language.locale)) = \(checkedGrams(item.carbohydrateGrams, localization: localization))\u{2069}")
-                    .monospacedDigit()
+                let perServing = checkedGrams(grams, localization: localization, format: numberFormat)
+                let formattedCount = numberFormat.string(count)
+                let servingCalculation = localization.text(
+                    "%@ per serving × %@ servings", arguments: perServing, formattedCount
+                )
+                if usesFormAmountCopy {
+                    Text(verbatim: servingCalculation)
+                        .monospacedDigit()
+                } else {
+                    Text(localization.text("Serving description"))
+                    Text(verbatim: serving)
+                    Text(verbatim: "\u{2066}\(perServing) × \(formattedCount) = \(total)\u{2069}")
+                        .monospacedDigit()
+                        .accessibilityLabel(Text(verbatim: servingCalculation))
+                }
             }
         }
         .font(CarbInTheme.reading(.body, size: 17))
@@ -4562,7 +4905,9 @@ private struct CheckedItemSummary: View {
 }
 
 private struct UserFoodNameEntrySheet: View {
+    @Environment(\.isBundledPhotoExercise) private var isBundledPhotoExercise
     let onUse: (String) throws -> Void
+    let onCheckAmount: ((String) -> Void)?
     let isEditing: Bool
     @State private var name: String
     @State private var errorKey: String?
@@ -4571,8 +4916,10 @@ private struct UserFoodNameEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var localization: LocalizationStore
 
-    init(initialName: String = "", onUse: @escaping (String) throws -> Void) {
+    init(initialName: String = "", onCheckAmount: ((String) -> Void)? = nil,
+         onUse: @escaping (String) throws -> Void) {
         self.onUse = onUse
+        self.onCheckAmount = onCheckAmount
         self.isEditing = !initialName.isEmpty
         _name = State(initialValue: initialName)
     }
@@ -4581,6 +4928,9 @@ private struct UserFoodNameEntrySheet: View {
         NavigationStack {
             ScreenScroll(maxWidth: 560) {
                 VStack(alignment: .leading, spacing: 16) {
+                    if isBundledPhotoExercise {
+                        SamplePhotoNotice(showsExplanation: false)
+                    }
                     Text("Use the food names you use at home.")
                         .font(CarbInTheme.reading(.body, size: 17))
                         .fixedSize(horizontal: false, vertical: true)
@@ -4596,8 +4946,8 @@ private struct UserFoodNameEntrySheet: View {
                             .accessibilityLabel("Food name")
                             .accessibilityHint("You can type a name even if you don’t know the carbs.")
                             .accessibilityIdentifier("carbin.userFood.name")
-                            .submitLabel(.done)
-                            .onSubmit(useName)
+                            .submitLabel(onCheckAmount == nil ? .done : .next)
+                            .onSubmit { useName(then: onCheckAmount) }
                         Text("Use 1–120 characters.")
                             .font(CarbInTheme.reading(.footnote, size: 13))
                             .foregroundStyle(CarbInTheme.mutedInk)
@@ -4611,12 +4961,7 @@ private struct UserFoodNameEntrySheet: View {
                         }
                     }
                     .workbenchSurface()
-                    Button(action: useName) {
-                        PixelKitchenActionLabel(title: "Use name", kind: .check)
-                    }
-                    .buttonStyle(PrimaryActionStyle(isEnabled: PhotoNameReview.validName(name) != nil))
-                    .disabled(PhotoNameReview.validName(name) == nil)
-                    .accessibilityIdentifier("carbin.userFood.use")
+                    nameActions
                 }
             }
             .kitchenNavigationTitle(isEditing ? "Edit food name" : "Add food name")
@@ -4636,10 +4981,34 @@ private struct UserFoodNameEntrySheet: View {
         }
     }
 
-    private func useName() {
+    @ViewBuilder
+    private var nameActions: some View {
+        let isValid = PhotoNameReview.validName(name) != nil
+        let useNameOnly = Button { useName() } label: {
+            PixelKitchenActionLabel(title: "Use name", kind: .check)
+        }
+        .disabled(!isValid)
+        .accessibilityIdentifier("carbin.userFood.use")
+
+        if let onCheckAmount {
+            Button { useName(then: onCheckAmount) } label: {
+                PixelKitchenActionLabel(title: "Check an amount", kind: .check)
+            }
+            .buttonStyle(PrimaryActionStyle(isEnabled: isValid))
+            .disabled(!isValid)
+            .accessibilityHint("Add a carbohydrate amount from packaging or another trusted source.")
+            .accessibilityIdentifier("carbin.userFood.checkAmount")
+            useNameOnly.buttonStyle(SecondaryActionStyle())
+        } else {
+            useNameOnly.buttonStyle(PrimaryActionStyle(isEnabled: isValid))
+        }
+    }
+
+    private func useName(then next: ((String) -> Void)? = nil) {
         guard let name = PhotoNameReview.validName(name) else { return }
         do {
             try onUse(name)
+            next?(name)
             dismiss()
         } catch UserFoodNameError.duplicate {
             errorKey = "That name is already in this list."
@@ -4655,6 +5024,7 @@ private struct UserFoodNameEntrySheet: View {
 }
 
 private struct PhotoNameEditSheet: View {
+    @Environment(\.isBundledPhotoExercise) private var isBundledPhotoExercise
     let onSave: (String) -> Void
     @State private var name: String
     @FocusState private var nameFocused: Bool
@@ -4670,7 +5040,10 @@ private struct PhotoNameEditSheet: View {
         NavigationStack {
             ScreenScroll(maxWidth: 560) {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Name only. No carbohydrate amount is added.")
+                    if isBundledPhotoExercise {
+                        SamplePhotoNotice(showsExplanation: false)
+                    }
+                    Text("Use the food names you use at home.")
                         .font(CarbInTheme.reading(.body, size: 17))
                         .fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 6) {
@@ -4701,11 +5074,6 @@ private struct PhotoNameEditSheet: View {
                         }
                     }
                     .workbenchSurface()
-                    Text("This changes the photo suggestion for this meal only. The suggestion is not saved to history.")
-                        .font(CarbInTheme.reading(.subheadline, size: 15))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("carbin.photoName.lifetime")
-
                     Button(action: saveName) {
                         PixelKitchenActionLabel(title: "Use name", kind: .check)
                     }
@@ -4713,6 +5081,14 @@ private struct PhotoNameEditSheet: View {
                     .disabled(PhotoNameReview.validName(name) == nil)
                     .accessibilityHint("This changes the photo suggestion for this meal only. The suggestion is not saved to history.")
                     .accessibilityIdentifier("carbin.photoName.save")
+
+                    Text("Name only. No carbohydrate amount is added.")
+                        .font(CarbInTheme.reading(.body, size: 17))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("This changes the photo suggestion for this meal only. The suggestion is not saved to history.")
+                        .font(CarbInTheme.reading(.subheadline, size: 15))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("carbin.photoName.lifetime")
                 }
             }
             .kitchenNavigationTitle("Edit food name")
@@ -4738,17 +5114,21 @@ private struct PhotoNameEditSheet: View {
 }
 
 private struct CheckedAmountEntrySheet: View {
+    @Environment(\.isBundledPhotoExercise) private var isBundledPhotoExercise
     let labelImage: UIImage?
     let isEditingItem: Bool
     let onConfirm: (CheckedMealItem) throws -> Void
+    @State private var numberFormat: CheckedAmountNumberFormat
     @State private var name: String
     @State private var source: CheckedAmountSource
     @State private var sourceDetail: String
     @State private var sameServing: Bool
     @State private var serving: String
-    @State private var grams: String
+    @State private var portionGrams: String
+    @State private var servingGrams: String
     @State private var count: String
     @State private var checked: CheckedMealItem?
+    @State private var isSubmitting = false
     @State private var needsRecheck = false
     private struct FormIssue: Identifiable {
         let id = UUID()
@@ -4768,35 +5148,50 @@ private struct CheckedAmountEntrySheet: View {
         dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact || focusedField != nil
     }
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var localization: LocalizationStore
 
-    init(item: CheckedMealItem? = nil, initialName: String = "", labelImage: UIImage?, locale: Locale,
+    init(item: CheckedMealItem? = nil, initialName: String = "", labelImage: UIImage?,
          onConfirm: @escaping (CheckedMealItem) throws -> Void) {
         self.labelImage = labelImage
         isEditingItem = item != nil
         self.onConfirm = onConfirm
+        // Keep the regional format stable for this presentation, including edits.
+        let numberFormat = CheckedAmountNumberFormat()
+        _numberFormat = State(initialValue: numberFormat)
         _name = State(initialValue: item?.name ?? initialName)
         _source = State(initialValue: item?.source ?? (labelImage == nil ? .userChecked : .label))
         _sourceDetail = State(initialValue: item?.sourceDetail ?? "")
+        let startingPortion: String
+        let startingServing: String
+        let startingDescription: String
+        let startingCount: String
+        let startsWithServings: Bool
         switch item?.basis {
-        case let .some(.sameServing(amount, description, servings)):
-            _sameServing = State(initialValue: true)
-            _serving = State(initialValue: description)
-            _grams = State(initialValue: checkedNumber(amount, locale: locale))
-            _count = State(initialValue: checkedNumber(servings, locale: locale))
-        case let .some(.finalAmount(amount)):
-            _sameServing = State(initialValue: false)
-            _serving = State(initialValue: "")
-            _grams = State(initialValue: checkedNumber(amount, locale: locale))
-            _count = State(initialValue: "")
+        case let .sameServing(amount, description, servings):
+            startingPortion = ""
+            startingServing = numberFormat.string(amount)
+            startingDescription = description
+            startingCount = numberFormat.string(servings)
+            startsWithServings = true
+        case let .finalAmount(amount):
+            startingPortion = numberFormat.string(amount)
+            startingServing = ""
+            startingDescription = ""
+            startingCount = ""
+            startsWithServings = false
         case nil:
-            _sameServing = State(initialValue: labelImage != nil)
-            _serving = State(initialValue: "")
-            _grams = State(initialValue: "")
-            _count = State(initialValue: "")
+            startingPortion = ""
+            startingServing = ""
+            startingDescription = ""
+            startingCount = ""
+            startsWithServings = false
         }
+        _sameServing = State(initialValue: startsWithServings)
+        _serving = State(initialValue: startingDescription)
+        _portionGrams = State(initialValue: startingPortion)
+        _servingGrams = State(initialValue: startingServing)
+        _count = State(initialValue: startingCount)
     }
 
     var body: some View {
@@ -4809,8 +5204,14 @@ private struct CheckedAmountEntrySheet: View {
                     guard issueID != nil, let issue else { return }
                     reader.scrollTo(issue.fieldID, anchor: .center)
                 }
+                .onChange(of: checked?.id) { _, id in
+                    if let id {
+                        reader.scrollTo(id, anchor: .bottom)
+                        resultFocused = true
+                    }
+                }
                 .safeAreaInset(edge: .bottom) {
-                    if !usesInlineActions { addAction }
+                    if !usesInlineActions { amountAction }
                 }
             }
             .kitchenNavigationTitle("Check an amount")
@@ -4836,21 +5237,16 @@ private struct CheckedAmountEntrySheet: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 20) {
             MealJourneyHeading(title: "3. Check the amount", symbol: "checkmark.circle")
-            Text("Find the carbs on the package or in a source you trust.")
-                .font(CarbInTheme.reading(.body, size: 17))
-                .fixedSize(horizontal: false, vertical: true)
+            if isBundledPhotoExercise {
+                SamplePhotoNotice(showsExplanation: false)
+                exampleToastLabel
+            } else {
+                Text("Find the carbs on the package or in a source you trust.")
+                    .font(CarbInTheme.reading(.body, size: 17))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             VStack(alignment: .leading, spacing: 12) {
-                Label("Food and source", systemImage: "tag")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
                 field("Food name", text: $name, id: "carbin.ingredient.name")
-                Picker("Source", selection: editing($source)) {
-                    ForEach([CheckedAmountSource.label, .trustedReference, .userChecked], id: \.self) { value in
-                        Text(localization.text(checkedSourceName(value))).tag(value)
-                    }
-                }
-                .pickerStyle(.menu)
-                .frame(minHeight: 44, alignment: .leading)
                 if let labelImage {
                     Button {
                         focusedField = nil
@@ -4871,66 +5267,82 @@ private struct CheckedAmountEntrySheet: View {
                     .accessibilityFocused($labelButtonFocused)
                     .accessibilityIdentifier("carbin.checked.viewLabel")
                 }
-                field("Where did you check?", text: $sourceDetail, id: "carbin.checked.sourceDetail",
-                      example: "For example, the label on my rice packet")
-            }
-            .workbenchSurface()
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Carbohydrates", systemImage: "list.number")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                if !sameServing {
+                    Text("Amount for my portion")
+                        .font(.subheadline.weight(.semibold))
+                    field("Carbs for this item (g)", text: $portionGrams, id: "carbin.ingredient.grams", number: true)
+                }
                 Toggle(localization.text("Calculate from servings"), isOn: editing($sameServing))
                     .accessibilityIdentifier("carbin.checked.sameServing")
                 if sameServing {
                     Text(localization.text("Enter the carbs in one serving and how many servings you ate."))
                         .font(CarbInTheme.reading(.body, size: 17))
+                        .fixedSize(horizontal: false, vertical: true)
                     field("Serving shown on your source", text: $serving, id: "carbin.checked.serving")
-                    field("Carbs per serving (g)", text: $grams, id: "carbin.ingredient.grams", number: true)
+                    field("Carbs per serving (g)", text: $servingGrams, id: "carbin.ingredient.grams", number: true)
                     field("Servings eaten", text: $count, id: "carbin.checked.count", number: true)
-                } else {
-                    Text("Amount for my portion")
-                        .font(.subheadline.weight(.semibold))
-                    field("Carbs for this item (g)", text: $grams, id: "carbin.ingredient.grams", number: true)
                 }
+                Divider()
+                Picker("Source", selection: editing($source)) {
+                    ForEach([CheckedAmountSource.label, .trustedReference, .userChecked], id: \.self) { value in
+                        Text(localization.text(checkedSourceName(value))).tag(value)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: 44, alignment: .leading)
+                field("Where did you check?", text: $sourceDetail, id: "carbin.checked.sourceDetail",
+                      example: "For example, the label on my rice packet")
             }
             .workbenchSurface()
             issueMessage(for: "carbin.checked.form")
                 .id("carbin.checked.form")
-            if needsRecheck && issue == nil {
+            if sameServing && needsRecheck && issue == nil {
                 Text("You changed an entry. Check the values again.")
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if checked == nil {
-                Button(action: checkValues) {
-                    PixelKitchenActionLabel(title: "I checked these values.", kind: .check)
-                }
-                .buttonStyle(PrimaryActionStyle())
-                .accessibilityIdentifier("carbin.checked.check")
             }
             if let checked {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Checked amounts", systemImage: "checkmark.seal.fill")
                         .font(.headline)
-                    Text(verbatim: checked.name)
-                        .font(CarbInTheme.reading(.body, size: 17, weight: .semibold))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(localization.text("%@ carbs for this item", arguments: checkedGrams(checked.carbohydrateGrams, localization: localization)))
-                        .font(.title2.bold().monospacedDigit())
-                    if case let .sameServing(perServing, _, servings) = checked.basis {
-                        Text(localization.text("%@ per serving × %@ servings",
-                                               arguments: checkedGrams(perServing, localization: localization),
-                                               checkedNumber(servings, locale: locale)))
-                            .font(.body.monospacedDigit())
-                    }
+                    CheckedItemSummary(item: checked, usesFormAmountCopy: !isBundledPhotoExercise,
+                                       numberFormat: numberFormat)
                 }
                 .foregroundStyle(CarbInTheme.ink)
                 .workbenchSurface(fill: CarbInTheme.basilSoft)
                 .accessibilityElement(children: .combine)
                 .accessibilityFocused($resultFocused)
+                .id(checked.id)
             }
-            if usesInlineActions { addAction }
+            if usesInlineActions { amountAction }
         }
+    }
+
+    private var exampleToastLabel: some View {
+        let oneSlice = numberFormat.string(1)
+        let amount = checkedGrams(8, localization: localization, format: numberFormat)
+        let spokenGrams = numberFormat.string(8)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Example toast label")
+                .font(CarbInTheme.reading(.headline, size: 18, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            Text("Made-up label for this exercise.")
+            Text(verbatim: localization.text("Toast · %@ slice · %@ carbs", arguments: oneSlice, amount))
+                .font(CarbInTheme.reading(.body, size: 17, weight: .bold).monospacedDigit())
+                .accessibilityLabel(Text(verbatim: localization.text(
+                    "Toast, one slice, %@ grams of carbohydrates",
+                    arguments: spokenGrams
+                )))
+            Text("For this exercise, check one slice of toast.")
+        }
+        .font(CarbInTheme.reading(.body, size: 17))
+        .foregroundStyle(CarbInTheme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .workbenchSurface(inset: 14)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("carbin.checked.exampleToastLabel")
     }
 
     @ViewBuilder
@@ -4980,70 +5392,99 @@ private struct CheckedAmountEntrySheet: View {
         })
     }
 
-    private func checkValues() {
-        checked = nil
+    private func validatedItem() -> CheckedMealItem? {
         focusedField = nil
         errorFocused = false
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedName.isEmpty, trimmedName.count <= 120 else {
+        guard CheckedAmountText.hasVisibleContent(trimmedName), trimmedName.count <= 120 else {
             issue = FormIssue(fieldID: "carbin.ingredient.name", message: "Enter a food name using 1–120 characters.")
-            return
+            return nil
         }
-        let detail = sourceDetail.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !detail.isEmpty, detail.count <= 240 else {
-            issue = FormIssue(fieldID: "carbin.checked.sourceDetail", message: "Describe where you found the amount in 1–240 characters.")
-            return
-        }
-        if sameServing && (serving.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || serving.count > 120) {
+        if sameServing && (!CheckedAmountText.hasVisibleContent(serving) || serving.count > 120) {
             issue = FormIssue(fieldID: "carbin.checked.serving", message: "Describe one serving from your source in 1–120 characters.")
-            return
+            return nil
         }
-        guard let amount = ServingDecimalParser.parse(grams, locale: locale), amount >= 0, amount <= 500 else {
+        guard let amount = numberFormat.parse(sameServing ? servingGrams : portionGrams), amount >= 0, amount <= 500 else {
             issue = FormIssue(fieldID: "carbin.ingredient.grams", message: "Enter 0 to 500 grams. Use up to 3 decimal places.")
-            return
+            return nil
         }
         let basis: CheckedAmountBasis
         if sameServing {
-            guard let servings = ServingDecimalParser.parse(count, locale: locale), servings > 0, servings <= 100 else {
+            guard let servings = numberFormat.parse(count), servings > 0, servings <= 100 else {
                 issue = FormIssue(fieldID: "carbin.checked.count", message: "Enter more than 0 and up to 100 servings. Use up to 3 decimal places.")
-                return
+                return nil
             }
             basis = .sameServing(carbohydrateGrams: amount, servingDescription: serving, consumedServings: servings)
         } else {
             basis = .finalAmount(grams: amount)
         }
+        let detail = sourceDetail.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard CheckedAmountText.hasVisibleContent(detail), detail.count <= 240 else {
+            issue = FormIssue(fieldID: "carbin.checked.sourceDetail", message: "Describe where you found the amount in 1–240 characters.")
+            return nil
+        }
         var draft = CheckedAmountDraft(name: name, source: source, sourceDetail: sourceDetail, basis: basis)
         do {
             try draft.confirm()
-            checked = try draft.checkedItem()
-            needsRecheck = false
             issue = nil
-            resultFocused = true
+            return try draft.checkedItem()
         } catch CheckedAmountError.amountOutOfBounds {
             issue = FormIssue(fieldID: sameServing ? "carbin.checked.count" : "carbin.ingredient.grams",
                               message: "Check the total for this food. Enter an amount from 0 to 500 g.")
         } catch {
             issue = FormIssue(fieldID: "carbin.checked.form", message: "Check the food name, source and values.")
         }
+        return nil
     }
 
-    private var addAction: some View {
-        Button {
-            guard let checked else { return }
-            self.checked = nil
-            do {
-                try onConfirm(checked)
-                dismiss()
-            } catch {
-                self.checked = nil
-                issue = FormIssue(fieldID: "carbin.checked.form", message: "Could not add this item. Check the values and try again.")
-            }
-        } label: {
-            Text(LocalizedStringKey(isEditingItem ? "Update amount" : "Add item"))
+    private func previewServingTotal() {
+        guard sameServing, checked == nil, !isSubmitting, let item = validatedItem() else { return }
+        checked = item
+        needsRecheck = false
+    }
+
+    private func addPortionAmount() {
+        guard !sameServing, !isSubmitting, let item = validatedItem() else { return }
+        applyAmount(item)
+    }
+
+    private func applyAmount(_ item: CheckedMealItem) {
+        guard !isSubmitting else { return }
+        isSubmitting = true
+        do {
+            try onConfirm(item)
+            dismiss()
+        } catch {
+            isSubmitting = false
+            checked = nil
+            issue = FormIssue(fieldID: "carbin.checked.form", message: "Could not add this item. Check the values and try again.")
         }
-        .buttonStyle(PrimaryActionStyle(isEnabled: checked != nil))
-        .disabled(checked == nil)
-        .accessibilityIdentifier("carbin.ingredient.confirm")
+    }
+
+    @ViewBuilder
+    private var amountAction: some View {
+        if sameServing {
+            if let item = checked {
+                amountButton(isEditingItem ? "Update amount" : "Add item", id: "carbin.ingredient.confirm") {
+                    guard sameServing, checked?.id == item.id else { return }
+                    applyAmount(item)
+                }
+            } else {
+                amountButton("I checked these values.", id: "carbin.checked.check", action: previewServingTotal)
+            }
+        } else {
+            amountButton(isEditingItem ? "Update amount" : "Add a checked amount",
+                         id: "carbin.ingredient.confirm", action: addPortionAmount)
+        }
+    }
+
+    private func amountButton(_ title: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            PixelKitchenActionLabel(title: title, kind: .check)
+        }
+        .buttonStyle(PrimaryActionStyle(isEnabled: !isSubmitting))
+        .disabled(isSubmitting)
+        .accessibilityIdentifier(id)
         .padding(16)
         .frame(maxWidth: .infinity)
         .background(CarbInTheme.canvas)

@@ -22,7 +22,9 @@ public enum PhotoNamePolicy {
             )
             let tokens = folded.components(separatedBy: CharacterSet.letters.inverted)
             guard !tokens.contains(where: excludedTokens.contains),
-                  !excludedInsulinTerms.contains(where: { folded.contains($0) }),
+                  !excludedMedicalPhrases.contains(where: { folded.contains($0) }),
+                  !containsInjectionAndUnit(folded, tokens: tokens),
+                  folded.range(of: measuredServing, options: .regularExpression) == nil,
                   seen.insert(folded).inserted else { continue }
             result.append(name)
             if result.count == 6 { break }
@@ -32,18 +34,61 @@ public enum PhotoNamePolicy {
 
     private static let excludedTokens: Set<String> = [
         "insulin", "dose", "doses", "unit", "units", "carbohydrate",
-        "carbohydrates", "glucose", "grams", "bolus", "boluses", "carb", "carbs"
+        "carbohydrates", "glucose", "grams", "bolus", "boluses", "carb", "carbs",
+        "calorie", "calories", "milligram", "milligrams", "microgram", "micrograms",
+        "carbohidrato", "carbohidratos", "glucido", "glucidos",
+        "glucide", "glucides", "carboidrato", "carboidratos"
     ]
 
-    // Whole-token splitting misses scripts without spaces and words that add
-    // suffixes to the drug name. Apply this narrow check to model clues only.
-    private static let excludedInsulinTerms = [
+    // An explicit serving may include modifiers, as in "two thick slices of
+    // toast." Ambiguous measuring words take "of" after the unit when a
+    // modifier is present, so dish names like "three cup chicken bowl" stay.
+    private static let measuredServing: String = {
+        let count =
+            #"\b(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|half|quarter|single|several) "#
+        let modifiers = #"(?:[a-z]+(?:-[a-z]+)* ){0,3}"#
+        let unit = #"(?:cups?|bowls?|slices?|grams?|kilograms?|ounces?|pounds?|tablespoons?|teaspoons?)"#
+        return count + "(?:" + modifiers + #"(?:servings?|portions?)\b|"#
+            + modifiers + unit + #" of\b|"# + unit + "$)"
+    }()
+
+    // Whole-token splitting misses some scripts and drug names with suffixes.
+    // These distinctive fragments are checked only in model clues.
+    private static let excludedMedicalPhrases = [
         "insulin", "inzulin", "أنسولين", "إنسولين", "انسولين", "انسولین",
         "ইনসুলিন", "ઇન્સ્યુલિન", "इंसुलिन", "इन्सुलिन", "ਇੰਸੁਲਿਨ",
-        "இன்சுலின்", "インスリン", "인슐린", "胰島素", "胰岛素"
+        "இன்சுலின்", "インスリン", "인슐린", "胰島素", "胰岛素",
+        "hidratos de carbono", "炭水化物", "탄수화물", "碳水化合物"
     ].map {
         $0.folding(options: [.caseInsensitive, .diacriticInsensitive],
                    locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    // Some instructions omit the medicine name. Require injection wording
+    // together with a unit, since those words alone may be ambiguous.
+    private static let injectionWords: Set<String> = [
+        "inyeccion", "inyecciones", "inyectar", "inyecte",
+        "injection", "injections", "injecter", "injectez", "injecte",
+        "injecao", "injecoes", "injetar", "injete"
+    ]
+
+    private static let unitWords: Set<String> = [
+        "unidad", "unidades", "unite", "unites", "unidade"
+    ]
+
+    private static let injectionUnitPairs = [
+        (injection: "注射", unit: "単位"),
+        (injection: "注射", unit: "单位"),
+        (injection: "주사", unit: "단위")
+    ]
+
+    private static func containsInjectionAndUnit(_ name: String, tokens: [String]) -> Bool {
+        let hasWordPair = tokens.contains(where: injectionWords.contains)
+            && tokens.contains(where: unitWords.contains)
+        let hasScriptPair = injectionUnitPairs.contains { phrase in
+            name.contains(phrase.injection) && name.contains(phrase.unit)
+        }
+        return hasWordPair || hasScriptPair
     }
 
     private static func cleanedName(_ rawName: String) -> String? {

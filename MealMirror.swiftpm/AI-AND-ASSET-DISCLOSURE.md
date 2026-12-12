@@ -1,8 +1,11 @@
 # AI and asset disclosure working record
 
-## December 12 app icon
+## December 12 native practice and markers
 
 The revised iPhone and iPad icon was generated with OpenAI image generation using the existing MealMirror launch mark as a reference. It retains the original red and green letterforms and pot with ivory edging, curled steam and an indigo background.
+
+Codex assisted with translating the applicant-directed preview into SwiftUI, including the photo marker editor, six fictional package examples, practice calculations, optional progress, plate artwork, icon grids, labels, draft translations, tests and integration. The pot mark, audio, existing meal illustrations and their previous disclosures are retained. Prepared practice positions were selected by hand. The exercise content is illustrative. No newly trained model or external recognition service is bundled in this update. Applicant review of all changes and language remains pending.
+
 
 ## Pixel Kitchen interaction follow-up
 
@@ -56,8 +59,8 @@ The applicant should review this AI-assisted change before submission.
 
 The UI designs and Full Stack Codex chats reviewed the amount form and clarified
 the wording for amount per serving, servings eaten and the total for one item.
-Five English strings were added. The arithmetic, validation and explicit check
-before adding an item were preserved. Non-English copy uses the English fallback
+Five English strings were added. That update preserved the arithmetic,
+validation and the then-current check before adding an item. Non-English copy uses the English fallback
 for the new phrases until translated. Native comprehension is still unverified.
 
 ## Analysis cancellation
@@ -236,3 +239,159 @@ Codex assisted with restoring the existing food orbit on cold launch and redesig
 ## Build 43 launch timing
 
 Codex assisted with a slower food orbit and a short camera-framing transition. The transition uses the existing SwiftUI shapes and theme. It does not use the camera or create an image.
+
+## Build 44 launch progress
+
+Codex assisted with slowing the cold-launch food orbit and replacing the visible skip label with a progress track for the timed opening. Tapping the opening and reaching the time limit share the same SwiftUI framing animation. The track measures the duration of the opening. The animation uses existing artwork and theme colors.
+
+## Build 45 bundled sample photo — November 30, 2026
+
+Codex assisted with the sample photo entry, its origin notice, the manual name recovery, checked source display, and local review controls. The example reuses the disclosed generated breakfast illustration and passes its pixels into the existing offline photo flow. Names remain tentative and checked amounts require independent evidence and confirmation. Example reviews stay out of saved History. Personal review storage retains its existing path and source details. AI-assisted beta translations are drafts for fluent review. The custom model research, photos, and checkpoints remain outside this package. Native acceptance and the applicant's own work and review remain separate.
+
+## Offline sample toast label
+
+Codex assisted with a text-only fictional label for the bundled sample photo exercise. The label states an invented value of 8 g of carbohydrate for one slice of toast. Its figures are written for practice and are independent of the breakfast illustration. The label remains in the sample’s amount form. The person types and checks their own amount and source detail. The label is separate from photo recognition and label transcription. Sample exercises remain outside saved History. The six new strings have AI-assisted beta translation drafts for fluent review.
+
+## Build 47 photo clue filtering
+
+Codex reproduced model output strings that passed the one-line name filter even
+though they described an amount. A targeted English phrase check now suppresses
+explicit servings such as “one cup of rice” and “half a bowl of soup,” along with
+calorie and medication measurement terms. A focused local regression preserved
+food names such as three cup chicken, pound cake, and five-spice tofu. If no
+name remains, the existing unsure and manual entry path remains available.
+The text filter supplements the on-device model instructions. It does not
+establish the truth of a clue or cover every phrase and language. No amount or
+dose is computed from a photo.
+
+## Build 48 explicit portions with modifiers
+
+Independent review found that build 47 allowed phrases like “a large bowl
+of rice” and “two thick slices of toast” in tentative model names. Codex
+reproduced both using fixed strings passed to the actual Swift policy.
+The updated English text filter recognizes short modifiers within explicit
+measured portions. It keeps ordinary food names such as “three cup chicken
+bowl” and keeps manual typing and checked amount entry separate. The fixed
+Swift tests do not establish how the live model or every language behaves.
+
+## Build 49 generated names in supported model languages
+
+Codex reproduced a safety gap using deterministic Swift inputs in Spanish,
+French, Portuguese, Japanese, Korean and Simplified Chinese. The prior
+one-line photo-name filter accepted test phrases for carbohydrate amounts
+and explicit injection directions. This did not require generating them
+from an actual image. The targeted update checks distinctive nutrient
+wording and context where an injection is paired with a unit. Twelve
+focused phrases were rejected in the updated tests, and normal food names
+from all six test languages were preserved. The other prior regressions
+passed as well. This filter applies to generated clues; typing a name or
+checking an amount from a separate source uses the existing path. This
+rehearsal does not establish arbitrary model response accuracy or language
+coverage. Actual installed-app and physical offline acceptance remain open.
+
+
+## Build 50 interface and local model review
+
+Codex assisted with SwiftUI layout, colors, button states, photo-name
+correction and offline Practice previews. The preview uses small thumbnails
+of the three illustrations already in the package. It never reads personal
+photos. Codex also helped revise the optional local classifier to compare
+views before suggesting a name and apply the shared name filter. No custom
+weights or research photos are bundled. These source changes do not establish
+accuracy on real meals. The applicant needs to verify and explain the final
+code, assets and individual contribution before submission.
+
+## Build 50 logo cleanup
+
+Codex helped draw the SwiftUI porcelain plate and cutlery and remove the viewfinder from the original emblem. The SwiftUI layout and motion review included Exyte AnimatedTabBar and Emerge Tools Pow. No code, assets or runtime dependencies from those projects were added. The artwork retains its own steam, with a SwiftUI outline derived from the original transparency for contrast. No replacement logo or training images were generated for this change.
+
+The three static iOS launch sizes are exports of the same outlined SwiftUI emblem at 112 points. The original pot artwork is unchanged.
+
+Codex assisted with the eight-food orbit, the shutter transition, the two hand-plotted food sprites, the shared appearance preference and draft translations for the new appearance choices. The animation is decorative and never activates the camera. Recognition and checked amounts are independent of the interface theme.
+
+## Build 51 opening
+
+Codex assisted with the automatic launch sequence, the iris blades, glint and touch handling. The bundled KitchenShutter.wav uses the sound of a real camera so the closing blades are easy to recognize as a snapshot. It plays locally at closure. The sequence does not take a picture. The Home illustration reflects camera availability.
+
+The ring, food tokens, iris seams and small gold glint are drawn on stepped grids in SwiftUI. Codex assisted with the shapes and the timing checks.
+
+Codex assisted with the converging gold trails, star timing, and a logo landing measured from the destination plate. These elements are drawn in SwiftUI and use the same supplied mark. No new image or external animation library is used.
+
+### Camera sound credit
+
+[Camera Shutter](https://freesound.org/people/roachpowder/sounds/170229/) by roachpowder is a Canon T2i shutter recording dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Codex helped select and adapt the high-quality audio preview, trimming the lead-in, reducing low rumble, smoothing both ends and adjusting the level. The app bundles the resulting mono PCM file. Playback respects Silent mode and requires no recording permission.
+
+### Star pop
+
+Codex assisted with generating KitchenPop.wav, a short original bubble sound made with a pressure pulse, filtered noise and a decaying air resonance. It has no sampled material. This separate cue marks the moment the star opens and the logo starts moving. Both sounds use the ambient audio session, and both are skipped when VoiceOver or Reduce Motion bypasses the opening.
+
+### Returning to a named food
+
+Codex assisted with keeping the named amount action next to the entered food, returning the scroll and accessibility focus to the new or edited name, and removing a redundant blank form from uncertain photo results. Only the name is carried forward. The person still supplies and checks the source and amount.
+
+### Isolation of cancelled forms
+
+Codex assisted with reproducing a stale draft when another food was opened during sheet dismissal in a private Catalyst test. Codex helped assign each amount presentation its own identity, including label entry and edits. Only an explicit edit loads the previously checked item. The private test instrumentation and synthetic records are excluded from this package.
+
+### Pixel tableware
+
+Codex assisted with drawing the stepped porcelain rim, fork, spoon and enamel handles as original SwiftUI Canvas shapes, checking their layout at small sizes and comparing the landing with the original mark. The artwork uses no third-party game assets.
+
+
+### Photo review details
+
+Codex assisted with a SwiftUI review trail fix. Suggested names appear in the editable food list. The details panel summarizes the result of photo inspection and any unavailable provider without repeating food names. The change adds no model, data, translations, or artwork.
+
+## Build 52 opening controls and photo progress
+
+Codex assisted with keeping the Welcome and Home controls in the top row, making
+the Settings gear an accessible icon button, and putting photo-inspection status
+and animation above the bottom Cancel action. The opening artwork and animation
+assets remained in use.
+
+## Builds 53 and 54 checked-amount review
+
+The Full Stack, Front end, UI Designs, and Testing threads used Codex to review
+and simplify the photo-to-checked-amount flow. Codex helped move the portion
+grams above source detail, add one explicit action after the required inputs,
+isolate portion and serving entries, and preserve a separate preview and
+confirmation for serving calculations. Codex helped move the checked total to
+the beginning of Review, bring it into view after adding or updating an amount,
+and show the one checked food, its entered source, the sample status when
+applicable, and the partial-total scope together. Accessibility work included
+grouping this information for VoiceOver. These changes use existing resources
+and localization keys.
+
+In the build 53 Simulator walkthrough, the app intentionally rejected a known
+Simulator Vision result and offered manual entry. The fictional toast value of
+8 g required a user-entered source and amount. Blank amounts and missing
+sources were rejected. The serving edit preserved one checked 8 g item, and
+Practice did not enter History. This evidence is limited to the identified
+Simulator build. Physical offline, assistive-technology and model-accuracy
+verification require separate evidence. This package contains no trained
+research weights or research food photos.
+
+The applicant should review the changed SwiftUI code, AI assistance and
+attribution, and independently write the Challenge answers.
+
+## Build 55 food name and checked total
+
+Codex assisted with the shortcut from typing a food name to checking an amount
+after an unavailable or uncertain photo result. It also helped label the
+multi-item subtotal as carbohydrates and prepare tests. The shortcut passes
+only the name. The user still checks the portion, amount and source.
+The separate Mac image-classifier experiment is outside this package.
+
+## Build 56 checked amount entry
+
+Codex helped adapt amount entry and editing to the regional number format and
+test decimal servings. It also helped reject invisible-only food, serving and
+source text, and preserve access to existing saved records that need review.
+
+## Build 57 photo suggestions
+
+Codex assisted with the prompt asking Apple Intelligence to identify visible
+food in each view, with the number of scene responses matching the number of
+photos. It helped test uncertain results, false suggestions and local fallback.
+MealMirror shows tentative names and asks the person to verify each amount
+from a separate source. The private research classifier is outside this package.
