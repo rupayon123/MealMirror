@@ -15,6 +15,15 @@ MealMirror is a SwiftUI app for iPhone and iPad that helps people with Type 1 di
 
 These earlier iPhone 17 Pro Max Simulator captures show the Welcome screen after the opening animation.
 
+## Meal review preview
+
+<p>
+  <img src="https://raw.githubusercontent.com/rupayon123/project-dex/7652c94de01b58fb001f8a445754b7de0227171e/assets/projects/meal-design-iphone-home.webp" width="245" alt="iPhone Home design preview with camera, photo library, food entry, and practice meal options">
+  <img src="https://raw.githubusercontent.com/rupayon123/project-dex/7652c94de01b58fb001f8a445754b7de0227171e/assets/projects/meal-native-names.webp" width="245" alt="Earlier iPhone Simulator capture showing an editable list of possible foods in a sample meal">
+</p>
+
+The Home screen is a design preview. The food-name review is from an earlier iPhone Simulator build. [See the full MealMirror gallery on Project Dex](https://rupayon123.github.io/project-dex/projects.html#meal).
+
 ## Try MealMirror
 
 Open [`MealMirror.swiftpm`](MealMirror.swiftpm) in Xcode 27.2 and run it on an iPhone or iPad simulator. The app’s minimum deployment target is iOS 17. For a device build, select your own signing team and a unique bundle identifier.
