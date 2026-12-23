@@ -10,11 +10,10 @@ MealMirror is a SwiftUI app for iPhone and iPad that helps people with Type 1 di
 
 <p>
   <img src="docs/screenshots/build-59/welcome-light.jpg" width="230" alt="MealMirror Build 59 Welcome in light appearance with photo, typed food name, and practice meal options">
-  <img src="docs/screenshots/build-59/welcome-dark.jpg" width="230" alt="The Build 59 Welcome screen in dark appearance">
   <img src="docs/screenshots/build-59/startup-dark.jpg" width="230" alt="The Build 59 dark opening animation with pixel-art food icons orbiting the MealMirror logo">
 </p>
 
-These screenshots show the Build 59 SwiftUI prototype in a phone-sized Mac Catalyst window. [View the MealMirror gallery on Project Dex](https://rupayon123.github.io/project-dex/projects.html#meal).
+The Welcome screen is on the left and a still from the opening animation is on the right. Both show the Build 59 SwiftUI prototype in a phone-sized Mac Catalyst window. [View the MealMirror gallery on Project Dex](https://rupayon123.github.io/project-dex/projects.html#meal).
 
 ## Try MealMirror
 
