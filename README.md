@@ -6,23 +6,15 @@ MealMirror is a SwiftUI app for iPhone and iPad that helps people with Type 1 di
 
 [Explore the build 58 source](https://github.com/rupayon123/MealMirror/tree/review/build-58). It adds food markers, a one-slice label exercise and optional practice points. The new code is available for review while native testing is paused. The main branch keeps the earlier app flow with the refreshed icon.
 
-## Welcome
+## Build 59 screenshots
 
 <p>
-  <img src="docs/screenshots/welcome-light.png" width="260" alt="MealMirror Welcome in light mode, with the pot on an illustrated place setting and clearly labeled photo and practice actions">
-  <img src="docs/screenshots/welcome-dark.png" width="260" alt="MealMirror Welcome in dark mode with the same layout and actions">
+  <img src="docs/screenshots/build-59/welcome-light.jpg" width="230" alt="MealMirror Build 59 Welcome in light appearance with photo, typed food name, and practice meal options">
+  <img src="docs/screenshots/build-59/welcome-dark.jpg" width="230" alt="The Build 59 Welcome screen in dark appearance">
+  <img src="docs/screenshots/build-59/startup-dark.jpg" width="230" alt="The Build 59 dark opening animation with pixel-art food icons orbiting the MealMirror logo">
 </p>
 
-These earlier iPhone 17 Pro Max Simulator captures show the Welcome screen after the opening animation.
-
-## Meal review preview
-
-<p>
-  <img src="https://raw.githubusercontent.com/rupayon123/project-dex/7652c94de01b58fb001f8a445754b7de0227171e/assets/projects/meal-design-iphone-home.webp" width="245" alt="iPhone Home design preview with camera, photo library, food entry, and practice meal options">
-  <img src="https://raw.githubusercontent.com/rupayon123/project-dex/7652c94de01b58fb001f8a445754b7de0227171e/assets/projects/meal-native-names.webp" width="245" alt="Earlier iPhone Simulator capture showing an editable list of possible foods in a sample meal">
-</p>
-
-The Home screen is a design preview. The food-name review is from an earlier iPhone Simulator build. [See the full MealMirror gallery on Project Dex](https://rupayon123.github.io/project-dex/projects.html#meal).
+These screenshots show the Build 59 SwiftUI prototype in a phone-sized Mac Catalyst window. [View the MealMirror gallery on Project Dex](https://rupayon123.github.io/project-dex/projects.html#meal).
 
 ## Try MealMirror
 
